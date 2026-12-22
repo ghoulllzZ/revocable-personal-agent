@@ -1,0 +1,9 @@
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Private local strategy notes (keep out of public RFC repository)
+docs/03-bigtech-rfc-roadmap.md
