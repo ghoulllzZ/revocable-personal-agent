@@ -1,161 +1,62 @@
-# [RFC / Idea] Revocable On-Demand Personal Agents on DeepSeek Harness: Minimal Core Seams + `dsh-personal-bundle`
+# [RFC / Idea] Generic Lifecycle Hooks for Revocable, Multi-Instance Personal Agents on DeepSeek Harness
 
-> **Reading time:** ~3 minutes  
-> **Companion Detailed Technical RFC:** [02-rfc-architecture-en.md](./02-rfc-architecture-en.md)  
-> **Chinese Version:** [01-pitch-zh.md](./01-pitch-zh.md)  
-> **Target Audience:** `deepseek-ai/deepseek-harness` maintainers and Cordis plugin authors
+> - **Reading time:** ~2 minutes
+> - **Verified DSH Baseline:** [`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b)
+> - **Executable Stage-0 Spike (`node --test` + strict `tsc`):** https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike
+> - **Companion Detailed Technical RFC (EN):** https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-en.md
+> - **Chinese Pitch / RFC:** [01-pitch-zh.md](https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/01-pitch-zh.md) · [02-rfc-architecture-zh.md](https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-zh.md)
 
 ---
 
 ## TL;DR
 
-**DeepSeek Harness (`dsh`)** already gives us the best open-source foundation for **"Everything is a Plugin"** agent runtimes—Cordis spatiotemporal composability, reversible effects (`ctx.effect`), `AgentRegistry` + `AgentHandle.dispose()`, agent-scoped restrictions (`dsh-scope`), `dsh-user-approval`, `dsh-mcp-client`, `dsh-skill`, `dsh-schedule`, and dynamic plugin/UI loading in Creator Mode (`cordis-host-runner` / `client-ui-cordis`).
+**DeepSeek Harness (`dsh`)** already models runtime composition cleanly via Cordis (`ctx.effect`), pre-publication agent setup (`AgentSetup` / `AgentSetupCommit` in [`packages/core/agent/src/index.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b/packages/core/agent/src/index.ts)), scope-filtered tool waterfalls (`tools/pre-execute` in [`packages/core/tools/src/events.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b/packages/core/tools/src/events.ts)), durable projections (`ctx.sessionProjections`), and typed host↔client RPC (`@deepseek-ai/dsh-api-gateway`).
 
-This proposal explores how `dsh` can unlock a major next-stage paradigm—**Revocable On-Demand Personal Agents** (*disposable task-specific agent instances decoupled from long-lived, user-sovereign personal data*)—**without violating DSH's "no privileged core" philosophy**:
+We are exploring an **out-of-tree community plugin profile** (tentatively `dsh-personal-bundle`, using community packages `dsh-community-personal-*`) for **Revocable On-Demand Personal Agents**: disposable, mutually isolated task instances decoupled from a long-lived, user-sovereign personal Vault, with explicit three-bucket teardown adjudication.
 
-1. **Four minimal, general-purpose core seams** in `packages/core/*` (100% backward-compatible; beneficial even for coding/enterprise workflows).
-2. **A composable upper plugin family** following DSH's **Three-Role Seam Pattern** (*definition → provider → consumer*), bundled as an opt-in profile **`@deepseek-ai/dsh-personal-bundle`** layered on top of `@deepseek-ai/dsh-base` + `@deepseek-ai/dsh-web-app` via `cordis.yml` / `cordis.patch.yml`.
+Before building a full in-DSH prototype, we validated the runtime invariants in a [zero-dependency Stage-0 TypeScript spike](https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike) against `9e7a095` contracts and ran into **two concrete core-runtime limitations** that also affect coding, subagent, and enterprise workflows:
 
----
+1. **No admission/tombstone guard before `resume()` / `createFromData(data, { mode: 'restore' })`** (alongside the single-shot `setFactory()` slot discussed in [Discussion `#7245`](https://github.com/deepseek-ai/deepseek-harness/discussions/7245)). A delayed webhook, schedule callback, or UI retry can inadvertently revive a permanently torn-down session.
+2. **`agent/disposed` is fire-and-forget emit rather than an awaited pre-dispose finalizer boundary** ([`AgentRegistry.emitDisposed`](https://github.com/deepseek-ai/deepseek-harness/blob/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b/packages/core/agent/src/index.ts#L569-L581)). Plugins owning external sandboxes, remote MCP sessions, leases, or `dsh-schedule` jobs cannot participate in awaited, verified cleanup before `handle.dispose()` resolves.
 
-## 1. The Core Problem: Three Lifecycles That Should Never Be Entangled
-
-Today, most personal and workspace agents entangle three fundamentally different lifecycles into one monolithic session or opaque "memory" box:
-
-```text
-Personal Sovereign Data Lifecycle (years · user-owned · category-authorized)
-───────────────────────────────────────────────────────────────────────────────►
-
-  Housing Search AgentInstance A (2 weeks)
-        ├──── derive · run · temp panel · 3-bucket teardown · tombstone ────┤
-
-  Expense Reimbursement AgentInstance B (3 days, running in parallel!)
-              ├──── derive · run · isolated lease · verified teardown ────┤
-
-  Furniture / Commute AgentInstance C (6 months later)
-                                                      ├───────────────────────►
-                                                      └─ reads only pre-authorized
-                                                         categories from Vault
-```
-
-- **Disposable Software (a16z / Ink & Switch)** proved that AI can spin up task-specific tools and UIs on demand—*and throw them away when done*.
-- **Agent Memory systems** focused on making one persistent agent "remember everything"—often silently promoting LLM hallucinations into long-term facts and blurring privacy boundaries across tasks.
-- **What is still missing** is the clean runtime contract between **ephemeral, mutually isolated agent instances** and **long-lived personal sovereign data**—anchored by an explicit, verifiable **teardown ritual** and a **user-facing Trust Dashboard**.
-
-**Why DeepSeek Harness is uniquely suited to host this:** Cordis already models *runtime side effects* as reversible (`ctx.effect`, `AgentHandle.dispose()`). Extending that exact philosophy from **in-process plugin teardown** to **multi-instance leases, verified cleanup, and user-adjudicated data disposition** is a natural architectural step—not a bolt-on hack.
+Everything domain-specific (personal Vault, ABAC, sensitive compute pushdown, out-of-band Dashboard consent receipts separate from turn-bound `ctx.approval.request()`, three-bucket teardown UI) stays **100% outside `packages/core/*`**.
 
 ---
 
-## 2. What DSH Already Nails vs. The 4 Missing Pieces
+## 1. Motivating Scenario: Two Parallel Instances + Verifiable Teardown
 
-| Dimension | What DeepSeek Harness Already Provides | What's Missing for Revocable Personal Agents |
+Imagine a user asking: *"Help me find a quiet, bright apartment under 5,000 CNY within 5 km of my office—and organize this month's expense receipts."*
+
+1. **Pre-Publication Isolated Derivation (works on `9e7a095` today)**: Using DSH's `CreateAgentOptions.setup(agentCtx, agent)` + `dsh-scope`, two isolated instances derive in parallel—**Housing A** (`gen=1`) and **Reimbursement B** (`gen=1`)—with allowlists and `tools/pre-execute` PEP interceptors bound *before* `agent/created` fires. Neither can touch the other's tools or data.
+2. **Tiered Sovereign Data + Local Compute Pushdown (community Vault plugin)**: Reading ordinary `housing.basic_preferences` uses category pre-authorization; checking *"within 5 km of office"* evaluates `geo.distance_bucket` inside the local Vault service under an atomic single-use sensitive grant and returns only `{ within_5km: true, distance_bucket: "1-2km" }` (never exposing raw coordinates to the LLM, with per-user sliding-window anti-aggregation limits).
+3. **Permanent Teardown & Three-Bucket Drain Report (out-of-band Dashboard RPC)**: Two weeks later, the user tears down Housing A from a Trust Dashboard connected over `@deepseek-ai/dsh-api-gateway` (using a dedicated consent receipt service rather than turn-bound `ctx.approval.request()`, which requires an open turn). The user adjudicates three buckets—*User Facts* (retain), *AI Inferences* (never silently promoted), *Ephemeral Cache* (purge). A CAS `generation + 1` bump immediately invalidates stale leases (design target: P95 ≤ 2 s; unbenchmarked), a persisted crash-recoverable Finalizer drains external resources and commits approved items idempotently by `drainPlanId`, and an immutable **`DESTROYED` tombstone** blocks future `resume()` / `restore` attempts. Reimbursement B stays completely untouched.
+
+---
+
+## 2. What Already Works in `9e7a095` vs. Minimal Generic Core Asks
+
+| Layer | Status in DSH `9e7a095` | Proposed Core Ask (Domain-Agnostic Only) |
 |---|---|---|
-| **Runtime & Derivation** | Cordis DI microkernel; `AgentRegistry` (`create`/`resume`), `AgentHandle.dispose()`, `dsh-subagent` (`spawn`/`fork`) | Single-shot `setFactory()` (cf. Discussion `#7245`); no **multi-blueprint parallel derivation**, no monotonic **`generation` CAS revocation**, and no **immutable tombstone** to stop delayed async/cron callbacks from resurrecting a disposed instance |
-| **Tools, Capabilities & Isolation** | `dsh-tools` waterfall interceptors, `dsh-scope` (`ctx.tools.restrict`), `dsh-mcp-client`, `dsh-skill`, `dsh-sandbox-policy`, `dsh-user-approval` | No declarative **`CapabilityContract`** (provenance fields, allowed egress, `brokered_lease` so long-lived credentials never enter sandboxes), no **L0–L3 gap synthesis gate**, and no **deterministic Change Classifier** separating cheap parameter tweaks from capability changes |
-| **Long-Lived Personal Data** | Append-only `dsh-session` logs, `session-projection`, dynamic context/memory injection | No **session-independent Sovereign Personal Vault** with orthogonal `record_type × category × sensitivity`, **category pre-authorization + atomic single-use sensitive consent**, **aggregation re-identification defense**, and **sensitive compute pushdown** (e.g., returning `within_5km: true` without exposing exact work coordinates to the LLM) |
-| **UI Sync, Trust & Teardown** | Creator Mode (`cordis-host-runner`, `cordis-client-runner`, `client-ui-cordis`), `dsh-schedule`, deterministic `dispose()` | No **revisioned authoritative `TaskState`** keeping chat & temporary UI panels strictly in sync; no **User Trust Dashboard** (*who's alive, what leases/schedules are active, 1-click kill*); no **Three-Bucket Teardown Ritual** separating *User Facts*, *AI Inferences*, and *Ephemeral Cache* before verified zero-residue teardown |
+| **Pre-publication scoping & tool PEP** | **Works today** via `AgentSetup` + `agent.ctx` (`dsh-scope`) + `tools/pre-execute` | *(No core change required upfront)* |
+| **Turn-bound vs. out-of-band consent** | `ctx.approval.request()` enforces `turnOpen` ([`user-approval/src/index.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b/packages/interaction/user-approval/src/index.ts#L243-L251)) | *(Keep `ctx.approval` untouched; handle out-of-band Dashboard consent in a community receipt plugin)* |
+| **Seam 1 (Primary) · `dsh-agent` admission & multi-factory** | `setFactory()` is single-shot ([`#7245`](https://github.com/deepseek-ai/deepseek-harness/discussions/7245)); `resume()` / `createFromData(data, { mode: 'restore' })` lack pre-activation admission hooks | Additive optional `factoryName` / admission guard (`before-activate` / tombstone check) preserving existing `create(CreateAgentOptions)`, `resume(ResumeAgentOptions)`, and `createFromData(data, CreateAgentFromDataOptions)` signatures |
+| **Seam 2 (Primary) · `dsh-agent` awaited disposal hook** | `agent/disposed` is fire-and-forget `emit` | Optional, opt-in awaited `agent/before-dispose` / `agent/dispose-finalize` hook carrying only generic `{ agent, reason?, metadata? }`—zero vault/teardown-ritual types in core |
+| **Seams 3 & 4 (Deferred / Optional)** | `ToolExecution` & `ctx.sessionProjections` already cover most needs | Defer `ToolExecution` opaque tags and optimistic-locked projection commands until an in-DSH prototype proves existing `dsh-scope` + `SessionEventMap` + `sessionProjections` insufficient |
 
 ---
 
-## 3. Proposed Architecture at a Glance (Minimal Seams + Layered Plugin Tree)
+## 3. Concrete Next Steps (Out-of-Tree First)
 
-Rather than turning `dsh` core into a heavy monolith, everything sits cleanly on DSH's existing layering model:
-
-```mermaid
-flowchart TB
-    subgraph Surface["User Surface & Trust Control Plane (Browser / client-ui-cordis)"]
-        Chat["Unified Chat Entry"]
-        Dash["Trust Dashboard Plugin\n(Live Instances / Active Leases & Schedules / 1-Click Teardown)"]
-        Panel["Constrained Declarative Panels\n(A2UI / MCP Apps + Forced Data Provenance)"]
-        Ritual["3-Bucket Teardown Ritual UI\n(User Facts / AI Inferences / Cache)"]
-    end
-
-    subgraph Bundle["Opt-In Profile: @deepseek-ai/dsh-personal-bundle (Out-of-Tree / Plugin Family)"]
-        CP["Control Plane Plugins\n(dsh-blueprint · dsh-change-classifier · dsh-capability-contract · dsh-gap-synthesizer)"]
-        RT["Isolation & Teardown Plugins\n(dsh-lease-pep · dsh-teardown-finalizer · dsh-reconciler · dsh-schedule-guard)"]
-        SYNC["Dual-Surface Sync Plugin\n(dsh-task-state over session-projection)"]
-        DP["Personal Data Plane Plugins\n(dsh-vault · dsh-vault-abac · dsh-vault-compute-pushdown)"]
-    end
-
-    subgraph Seams["4 Minimal Non-Breaking Seams in packages/core/*"]
-        S1["Seam 1 · dsh-agent:\nNamed Factories + instance generation + tombstone guard"]
-        S2["Seam 2 · dsh-agent:\nMulti-phase dispose() finalizer waterfall hooks"]
-        S3["Seam 3 · dsh-tools & dsh-scope:\n(instanceId, generation) + Contract metadata on tool context"]
-        S4["Seam 4 · dsh-session:\nRevisioned authoritative TaskState command/projection seam"]
-    end
-
-    subgraph Base["Existing DeepSeek Harness Foundation (@deepseek-ai/dsh-base + @deepseek-ai/cordis)"]
-        Cordis["Cordis Microkernel (DI · Context · Reversible ctx.effect)"]
-        Core["dsh-agent · dsh-scope · dsh-tools · dsh-session · dsh-user-approval"]
-        Eco["dsh-mcp-client · dsh-skill · dsh-sandbox-policy · dsh-schedule · extensions/*"]
-    end
-
-    Surface <--> Bundle
-    Bundle --> Seams
-    Seams --> Base
-```
+1. **Already built ([`spike/`](https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike))**: Zero-dependency local TypeScript contract simulator (`node --test` + strict `tsc --noEmit`, 12 tests passing) validating dual-instance isolation via `AgentSetup`, mandatory `leaseGeneration` & anti-TOCTOU cancellation, concurrent single-use pushdown race defense, non-interfering schema-backed catalog privacy, delimiter-safe cross-user idempotency, `PAUSED`/`FAILED` preview-cancel fidelity & irreversible `DESTROYED`, concurrent & re-entrant single-flight reconciliation, cross-restart persisted `CLEANUP_PENDING` & verified external resource reclaim, sync/async anti-resurrection tombstone blocking, and `- insert:` `cordis.patch.yml` format.
+2. **Next**: Wire the spike directly against a pinned `deepseek-harness` checkout using existing `9e7a095` APIs to measure exact integration friction.
+3. **Upstream PRs (only if welcomed)**: Submit one small, standalone PR at a time starting with Seam 1 or Seam 2—never a monolithic bundle PR.
 
 ---
 
-## 4. Concrete Walkthrough: Parallel Instances & The Three-Bucket Teardown Ritual
+## 4. Three Focused Questions for Maintainers
 
-Imagine a user says: *"Help me find a quiet, bright apartment under 5,000 CNY within 5 km of my office—and while we're at it, organize my expense receipts this month."*
+1. **Lifecycle & Admission Hooks (`dsh-agent`)**: Would you be open to an opt-in pre-activation admission hook on `resume()` / `createFromData(data, { mode: 'restore' })` (and/or multi-factory routing aligned with [Discussion `#7245`](https://github.com/deepseek-ai/deepseek-harness/discussions/7245)), or do you prefer keeping instance-level lifecycle registries entirely above `dsh-agent`?
+2. **Awaited Disposal Finalizers (`dsh-agent`)**: Is an optional awaited disposal hook (distinct from fire-and-forget `agent/disposed`) desirable so plugins owning external sandboxes, MCP connections, or `dsh-schedule` jobs can complete async teardown before `handle.dispose()` resolves?
+3. **Structured Client State (`sessionProjections` + `dsh-api-gateway`)**: For interactive browser panels that mutate structured task state alongside model turns, is combining custom `SessionEventMap` events + `ctx.sessionProjections` + `@deepseek-ai/dsh-api-gateway` (`typert`) commands the intended canonical pattern?
 
-1. **Parallel Isolated Derivation**: The deterministic **Change Classifier** routes the two goals into two isolated `AgentInstance`s derived from the read-only base profile—**Housing Instance A** (`inst-housing-001, gen=1`) and **Reimbursement Instance B** (`inst-expense-002, gen=1`). Separate scopes (`dsh-scope`), separate tool leases, separate temporary panels, separate budgets.
-2. **Tiered Sovereign Data Authorization + Compute Pushdown**:
-   - Instance A reads `housing.basic_preferences` via **category pre-authorization** (low friction).
-   - Computing "within 5 km of work address" touches `sensitive.work_location`. Instead of dumping raw GPS coordinates into the LLM context, `dsh-user-approval` requests an **atomic single-use consent** and **pushes the distance calculation into the local Vault compute service**, returning only coarse-grained signals (`within_5km: true, distance_bucket: "1-2km"`)—also enforcing query-set rate/aggregation rules against triangulation.
-3. **Dual-Surface Sync (`TaskState`)**: The user filters/bookmarks apartments in a temporary constrained panel (`client-ui-cordis` + A2UI with forced source/timestamp/missing-field provenance badges) and tweaks *"drop budget to 4,500"* in chat. Both mutate the same optimistic-locked `TaskState` (`revision` + `commandId`) without rebuilding the agent.
-4. **Three-Bucket Teardown Ritual + Verified Zero Residue**:
-   Two weeks later, the user clicks **Teardown** on Housing Instance A in the **Trust Dashboard**. Instead of silent `dispose()`, the user sees a 10-second **Drain Report**:
-   - **Bucket 1 — User Explicit Facts** *(12 bookmarked listings, 3 viewing notes)*: **Retain in Vault** by default (sensitive facts still individually confirmed).
-   - **Bucket 2 — AI-Inferred Preferences** *("prefers quiet south-facing units")*: **Never silently promoted**—user explicitly chooses *Accept / Reject / Defer*.
-   - **Bucket 3 — Ephemeral Runtime Cache** *(search scratch, session buffer, temp panel)*: **Purge** by default.
-   - Upon approval: `generation` increments atomically via CAS (revoking all leases within P95 ≤ 2s), `dsh-schedule` commitments cancel, in-flight tasks drain, the Lifecycle Controller commits only approved Bucket 1/2 items, the **Finalizer Reconciler** verifies zero local residue (and honestly reports any irreversible external side effects), and writes an immutable **`DESTROYED` tombstone**. Instance B (Reimbursement) is completely unaffected.
-
----
-
-## 5. What We Are Asking From DSH Core (Minimal Surface Area)
-
-We intentionally keep core asks tiny, generic, and 100% opt-in—zero personal-vault or UI bloat in `packages/core/*`:
-
-| # | Package | Proposed Seam | Why It Helps *All* DSH Users (Not Just This Proposal) |
-|---|---|---|---|
-| **1** | `packages/core/agent` | **Multi-factory / Blueprint registry + `generation` counter + `tombstone` check** | Directly aligns with runtime engine switching (cf. Discussion `#7245`) and prevents stale callbacks from resuming dead sessions |
-| **2** | `packages/core/agent` | **Optional multi-phase `dispose()` waterfall hooks** (`before-dispose` → `revoking` → `draining` → `verifying` → `disposed`) | Lets any external sandbox, MCP server, or scheduler verify async cleanup instead of assuming synchronous teardown |
-| **3** | `packages/core/tools` & `scope` | **Execution metadata carrier** (`instanceId`, `generation`, optional tool `contract` tags) | Enables zero-trust PEP interceptors, brokered credentials, and per-instance budget/egress guards without forking `dsh-tools` |
-| **4** | `packages/core/session` | **Revisioned state projection command seam** (`expectedRevision`, `commandId`) | Lets any `client-ui-cordis` panel share optimistic-locked structured state with the model loop via `session-projection` |
-
-Everything else—Vault storage, ABAC, compute pushdown, Change Classifier, Capability Contracts, L0–L3 gap synthesis, Trust Dashboard, and Three-Bucket Teardown UI—lives **100% outside core** as composable Cordis plugins in `@deepseek-ai/dsh-personal-bundle`.
-
----
-
-## 6. Honest Boundaries & Engineering Red Lines
-
-We explicitly reject hand-wavy "magic agent" claims:
-- **No false isolation promises:** On a shared LLM backend, we promise tool/data/context/sandbox isolation—never "model-level physical isolation" unless backed by dedicated inference.
-- **No self-authorized agents:** Cross-category and sensitive grants must be mediated by the user via `dsh-user-approval` / Trust Dashboard.
-- **No silent inference pollution:** AI inferences stay in Bucket 2 until explicitly promoted by the user.
-- **No magic external erasure:** Teardown verification strictly separates *platform-controlled zero residue*, *best-effort OAuth/session revocation*, and *irreversible external side effects*.
-- **No scraping miracles:** Missing commercial data sources (closed portals, proprietary VR) degrade transparently rather than fabricating completeness.
-
----
-
-## 7. Phased Validation Plan (Starting Out-of-Tree First!)
-
-We are **not** asking maintainers to absorb a massive PR upfront. Our concrete path:
-
-1. **Phase 0 (Out-of-Tree PoC on current `dsh`)**: Build a minimal dual-instance prototype (*Housing + Reimbursement* on synthetic/controlled data) using `cordis.patch.yml`, `dsh-scope`, `dsh-user-approval`, and `client-ui-cordis` to prove the Trust Dashboard + 3-Bucket Teardown + Vault ABAC loop, and identify exact friction points against current `packages/core/*`.
-2. **Phase 1 (RFC & Small Core Seam PRs)**: Open focused, standalone PRs for Seams 1–4 with unit + chaos-teardown tests.
-3. **Phase 2 (`dsh-personal-bundle` Community Profile)**: Package the 5 plugin groups with real external MCP/map connectors, L2 constrained rule/UI synthesis, and public benchmark harnesses.
-
----
-
-## 8. Questions for DeepSeek Harness Maintainers
-
-1. **Core Seam Alignment:** Does evolving `AgentRegistry` toward named/parameterized factories + `generation` tombstones align with your roadmap (e.g., around Discussion `#7245`), or would you prefer that orchestration layer to stay completely above `dsh-agent`?
-2. **Async Teardown Finalizers:** Are you open to an optional multi-phase `dispose()` waterfall hook in `dsh-agent` so plugins owning external sandboxes, leases, or `dsh-schedule` jobs can participate in verified cleanup?
-3. **Dynamic UI State Sync:** For `client-ui-cordis` / `cordis-client-runner`, is `session-projection` the intended canonical seam for bidirectional structured UI state (`TaskState`), or is there a newer host↔client state protocol planned?
-4. **Sovereign Data Abstraction:** Would a minimal three-role `dsh-vault` convention seam interest the official ecosystem, or is it better incubated entirely as a third-party Cordis plugin package first?
-
-👉 **For full TypeScript service interfaces, Cordis plugin dependency graphs, `cordis.patch.yml` profile specs, state machines, ABAC/Vault schemas, and chaos-teardown test criteria, see the Detailed Technical RFC: [02-rfc-architecture-en.md](./02-rfc-architecture-en.md).**
+👉 **Full Technical Specification (TypeScript interfaces, 5 composable community plugin domains, crash-recoverable state machine, hardened Vault/ABAC/pushdown, and validation gates):** https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-en.md

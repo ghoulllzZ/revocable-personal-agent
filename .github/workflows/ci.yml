@@ -1,0 +1,25 @@
+name: Spike CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  spike:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: spike
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Run zero-dependency Stage-0 spike tests
+        run: node --test tests/spike.test.ts
+      - name: Install TypeScript devDependencies for strict typecheck
+        run: npm install --no-audit --no-fund
+      - name: Run strict tsc --noEmit
+        run: npm run typecheck

@@ -1,0 +1,90 @@
+# Example Stage-0 / Community Profile Patch (illustrative, packages not yet published)
+# Mirrors the real patch-operation sequence syntax verified in:
+# deepseek-ai/deepseek-harness@9e7a095: packages/bundle/base/cordis.patch.yml
+#
+# Note: Official DSH packages stay under `@deepseek-ai/dsh-*`.
+# All proposed community packages below use the neutral `dsh-community-personal-*`
+# placeholder namespace to avoid implying official DeepSeek ownership.
+
+# Host-side plugin additions (stacked atop @deepseek-ai/dsh-base)
+- insert:
+    # 1. Sovereign Personal Data Plane (strict dependency chain: store -> abac -> vault)
+    - id: personal-vault-store
+      name: 'dsh-community-personal-vault-sqlite'
+      config:
+        dbPath: '${DSH_HOME}/personal-vault.db'
+        enableAuditTombstones: true
+
+    - id: personal-vault-abac
+      name: 'dsh-community-personal-vault-abac'
+      config:
+        sensitiveGrantTtlSec: 60
+        aggregationWindowSec: 300
+        maxGeoQueriesPerWindow: 5
+
+    - id: personal-vault
+      name: 'dsh-community-personal-vault'
+
+    - id: personal-vault-pushdown
+      name: 'dsh-community-personal-vault-pushdown'
+
+    - id: personal-vault-tools
+      name: 'dsh-community-personal-tool-vault'
+
+    # 2. Out-of-band consent receipts, lease PEP, schedule guard & persisted teardown
+    - id: personal-consent-receipts
+      name: 'dsh-community-personal-consent-receipts'
+
+    - id: personal-lease-pep
+      name: 'dsh-community-personal-lease-pep'
+      config:
+        defaultEgressPolicy: deny
+        revocationTargetSlaMs: 2000
+        credentialBrokerMode: gateway_only
+
+    - id: personal-schedule-guard
+      name: 'dsh-community-personal-schedule-guard'
+
+    - id: personal-teardown-finalizer
+      name: 'dsh-community-personal-teardown-finalizer'
+      config:
+        drainTimeoutSec: 30
+        requireThreeBucketRitual: true
+
+    - id: personal-reconciler
+      name: 'dsh-community-personal-reconciler'
+      config:
+        reconcileIntervalSec: 60
+
+    # 3. Control Plane & Revisioned TaskState
+    - id: personal-blueprints
+      name: 'dsh-community-personal-blueprint'
+
+    - id: personal-change-classifier
+      name: 'dsh-community-personal-change-classifier'
+
+    - id: personal-capability-contracts
+      name: 'dsh-community-personal-capability-contract'
+
+    - id: personal-gap-synthesizer
+      name: 'dsh-community-personal-gap-synthesizer'
+      config:
+        maxAutoTier: L2
+        promotePrivateArtifactsToSharedCatalog: false
+
+    - id: personal-task-state
+      name: 'dsh-community-personal-task-state'
+
+# Client-side UI plugins (stacked separately atop @deepseek-ai/dsh-web-app;
+# communicate with host services strictly via @deepseek-ai/dsh-api-gateway / typert RPC)
+- insert:
+    - id: personal-ui-a2ui
+      name: 'dsh-community-personal-ui-a2ui'
+      config:
+        enforceProvenanceBadges: true
+
+    - id: personal-trust-dashboard
+      name: 'dsh-community-personal-trust-dashboard'
+
+    - id: personal-teardown-ritual
+      name: 'dsh-community-personal-teardown-ritual'

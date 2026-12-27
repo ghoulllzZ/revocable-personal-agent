@@ -5,5 +5,13 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Node / TypeScript build artifacts
+node_modules/
+spike/dist/
+*.tsbuildinfo
+
+# Nested independent Git repositories
+/agentscope-memory-drain/
+
 # Private local strategy notes (keep out of public RFC repository)
 docs/03-bigtech-rfc-roadmap.md

@@ -1,11 +1,13 @@
 # RFC: Revocable On-Demand Personal Agent Architecture on DeepSeek Harness (`dsh-personal-bundle`)
 
-> **Status:** Draft Architecture Proposal / Community RFC  
-> **Date:** 2026-12-22  
-> **Companion Executive Pitch:** [01-pitch-en.md](./01-pitch-en.md)  
-> **Chinese Technical Specification:** [02-rfc-architecture-zh.md](./02-rfc-architecture-zh.md)  
-> **Origin Architecture Baseline:** [02-feasibility-and-architecture.md](../02-feasibility-and-architecture.md)  
-> **Target Runtime:** `deepseek-ai/deepseek-harness` (`@deepseek-ai/dsh-*` & `@deepseek-ai/cordis`)
+> - **Status:** Draft Architecture Proposal / Community RFC (paired with executable [`spike/`](../../spike/README.md))
+> - **Date:** 2026-12-23
+> - **Verified Upstream Baseline:** [`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b)
+> - **Companion Executive Pitch:** [01-pitch-en.md](./01-pitch-en.md)
+> - **Chinese Technical Specification:** [02-rfc-architecture-zh.md](./02-rfc-architecture-zh.md)
+> - **Origin Architecture Baseline:** [02-feasibility-and-architecture.md](../02-feasibility-and-architecture.md)
+> - **Target Runtime:** `deepseek-ai/deepseek-harness` (`@deepseek-ai/dsh-*` & `@deepseek-ai/cordis`)
+> - **Namespace Note:** Official DSH packages retain `@deepseek-ai/dsh-*`. All proposed, unbuilt community plugins in this RFC use the neutral placeholder namespace `dsh-community-personal-*` (proposed profile `dsh-personal-bundle`) so as not to imply official DeepSeek ownership.
 
 ---
 
@@ -26,17 +28,17 @@ When extending this microkernel from **developer coding/automation sessions** to
 
 To strictly honor DeepSeek Harness's **"no privileged core"** philosophy, this RFC splits the design into two sharply bounded parts:
 
-- **Part A — Four Minimal, General-Purpose Core Seams (`packages/core/*`)**: Small, backward-compatible extension points in `dsh-agent`, `dsh-tools`, `dsh-scope`, and `dsh-session`. When upper plugins are not loaded, `dsh` behaves identically to today. Every seam also benefits general coding, multi-engine, and enterprise DSH deployments.
-- **Part B — Complete Upper Plugin Stack (`@deepseek-ai/dsh-personal-bundle`)**: Five decoupled plugin domains strictly following DSH's Three-Role Seam Pattern, layered non-destructively over `@deepseek-ai/dsh-base` + `@deepseek-ai/dsh-web-app` via `cordis.yml` / `cordis.patch.yml`.
+- **Part A — Minimal, Domain-Agnostic Core Seams (`packages/core/*`)**: Small, additive, backward-compatible extension points starting with `dsh-agent` admission/multi-factory and awaited disposal hooks (Seams 1–2), with optional tool/projection seams (Seams 3–4) explicitly deferred until an in-DSH integration proves existing `9e7a095` primitives insufficient. Zero personal-vault, three-bucket ritual, or L2/L3 contract concepts enter `packages/core/*`.
+- **Part B — Out-of-Tree Community Plugin Stack (`dsh-personal-bundle` / `dsh-community-personal-*`)**: Five decoupled plugin domains strictly following DSH's Three-Role Seam Pattern, layered non-destructively over `@deepseek-ai/dsh-base` + `@deepseek-ai/dsh-web-app` via `- insert:` patches in `cordis.patch.yml`, with browser UIs communicating over `@deepseek-ai/dsh-api-gateway` (`typert`) RPC.
 
 ### 0.3 Non-Goals & Five Unbreakable Architectural Red Lines
 
 | # | Red Line | Concrete Engineering Commitment |
 |---|---|---|
 | **R1** | **Honest Isolation Claims** | On shared LLM inference backends, we promise **tool, data, context, lease, and sandbox isolation**—never "model-level physical isolation" unless backed by dedicated inference deployments. |
-| **R2** | **Non-Delegable User Consent** | Cross-category Vault access, sensitive reads/egress, external writes, new recurring schedules, and instance teardown must be mediated by the user via `dsh-user-approval` / Trust Dashboard. No agent instance may self-authorize. |
+| **R2** | **Non-Delegable User Consent** | Cross-category Vault access, sensitive reads/egress, external writes, new recurring schedules, and instance teardown must be mediated by the user (in-turn via `ctx.approval` or out-of-band via the Trust Dashboard consent receipt service). No agent instance may self-authorize. |
 | **R3** | **Zero Silent Inference Pollution** | AI-inferred preferences remain isolated in Bucket 2 and **never silently promote** to `user_fact`. Promotion requires explicit user adjudication during teardown or explicit review. |
-| **R4** | **Always-Brakeable Autonomy** | Every background/scheduled commitment (`dsh-schedule`) binds strictly to `(instanceId, generation)`, is visible in the Trust Dashboard, and halts via CAS revocation (target P95 ≤ 2s). |
+| **R4** | **Always-Brakeable Autonomy** | Every background/scheduled commitment (`@deepseek-ai/dsh-schedule`) binds strictly to `(instanceId, generation)`, is visible in the Trust Dashboard, and halts via CAS revocation (design target: P95 ≤ 2s; unbenchmarked). |
 | **R5** | **Anti-Aggregation & Honest Boundaries** | Sensitivity enforcement evaluates both single records and query sets (preventing triangulation/re-identification). Missing proprietary external APIs degrade transparently, and teardown verification explicitly distinguishes platform-controlled zero residue from irreversible third-party side effects. |
 
 ---
@@ -71,61 +73,62 @@ Traditional DI containers (e.g., Spring `prototype` beans) allocate dynamic inst
 
 ---
 
-## 2. Exact Alignment with DeepSeek Harness Codebase
+## 2. Exact Alignment with DeepSeek Harness Codebase (`9e7a095`)
 
-Rather than reinventing existing `dsh` subsystems, this architecture maps directly onto verified packages in `deepseek-ai/deepseek-harness`:
+Rather than reinventing existing `dsh` subsystems, this architecture maps directly onto verified packages and service names in [`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b):
 
-| Architecture Subsystem | Existing DSH Package(s) | Integration Strategy | Role in `dsh-personal-bundle` |
+| Architecture Subsystem | Verified DSH Package(s) & Services (`9e7a095`) | Integration Strategy | Role in `dsh-personal-bundle` |
 |---|---|---|---|
 | Microkernel DI & Reversible Effects | `@deepseek-ai/cordis` | **Reuse As-Is** | `Context`, `Service`, `inject`, `ctx.effect()`, `ctx.on()` |
-| Agent Lifecycle & Handle Ownership | `@deepseek-ai/dsh-agent` | **Minimal Seam 1 & 2** | Multi-factory/Blueprint derivation, `generation`, tombstone guard, multi-phase `dispose()` hooks |
-| Per-Agent Tool/Listener Isolation | `@deepseek-ai/dsh-scope` | **Minimal Seam 3** | Per-instance `ctx.tools.restrict()`, scoped approval listeners, `(instanceId, generation)` context |
-| Tool Pipeline & Policy Interceptors | `@deepseek-ai/dsh-tools` | **Minimal Seam 3** | Waterfall `tool/before-execute` PEP enforcement, `CapabilityContract` metadata validation |
-| Event-Sourced Persistence & Folding | `@deepseek-ai/dsh-session`, `session-persistence-*`, `session-projection` | **Minimal Seam 4** | Append-only audit log + revisioned authoritative `TaskState` projection |
-| Human-in-the-Loop Consent | `@deepseek-ai/dsh-user-approval` | **Reuse As-Is** | Fail-closed answerer chain for preview gates, sensitive single-use grants, external writes |
-| External Tools & Progressive Skills | `@deepseek-ai/dsh-mcp-client`, `@deepseek-ai/dsh-skill` | **Extend via Metadata Plugin** | Wrapped with `CapabilityContract` (provenance, egress allowlist, `brokered_lease`, cleanup hooks) |
-| Execution Sandbox & FS Guards | `@deepseek-ai/dsh-sandbox-policy`, `dsh-fs-observation-policy`, `sandbox-local` | **Extend via Plugin** | Default-deny egress, per-instance temp volume, credential-free sandbox (upgradable to Docker/microVM) |
-| Recurring Tasks & Commitments | `@deepseek-ai/dsh-schedule` | **Wrap via `dsh-schedule-guard`** | Bind every schedule entry to `(instanceId, generation)` + tombstone check + Dashboard listing |
-| Dynamic Code & UI Synthesis | `packages/extensions/*` (`tool-cordis`, `cordis-host-runner`, `cordis-client-runner`, `client-ui-cordis`) | **Extend via L2/L3 Synthesizer & Dashboard UI** | Host-side `node:vm` / container validation for L2/L3 gaps; browser-side constrained panels & Trust Dashboard |
-| Sovereign Vault, ABAC, Pushdown | *(New)* `dsh-vault-*` | **New Three-Role Plugin Family** | Session-independent personal data plane, tiered ABAC authorization, local compute pushdown |
-| Control Plane & Teardown Ritual | *(New)* `dsh-blueprint`, `dsh-change-classifier`, `dsh-teardown-*`, `dsh-trust-dashboard` | **New Plugin Family** | Requirement parsing, deterministic routing, Three-Bucket Drain Report, Finalizer Reconciler |
+| Agent Lifecycle, Setup & Handle Ownership | `@deepseek-ai/dsh-agent` (`ctx.agents`, `AgentSetup`, `AgentSetupCommit`, `AgentHandle`) | **Reuse `AgentSetup` + Minimal Seam 1 & 2** | Pre-publication scoping via `setup(agentCtx, agent)`; additive admission/tombstone guard (`Seam 1`) and opt-in awaited disposal hook (`Seam 2`) |
+| Per-Agent Tool/Listener Isolation | `@deepseek-ai/dsh-scope` (`agent.ctx`, `scopeTarget`) | **Reuse As-Is** *(optional Seam 3 deferred)* | Per-instance `agentCtx.tools.restrict()`, scoped listeners attached during `AgentSetup` |
+| Tool Pipeline & Policy Interceptors | `@deepseek-ai/dsh-tools` (`ctx.tools`, events `tools/pre-execute`, `tools/execute`, `tools/post-execute`) | **Reuse As-Is** *(optional Seam 3 deferred)* | Waterfall `tools/pre-execute` PEP enforcement, `tools/post-execute` output provenance checks |
+| Event-Sourced Persistence & Folding | `@deepseek-ai/dsh-session` (`ctx.sessions`), `@deepseek-ai/dsh-session-store`, `@deepseek-ai/dsh-session-projection` (`ctx.sessionProjections`) | **Reuse via `SessionEventMap`** *(optional Seam 4 deferred)* | Append-only audit log + synchronous `ProjectionDefinition` folding for authoritative `TaskState` |
+| Turn-Bound Approval vs. Out-of-Band Consent | `@deepseek-ai/dsh-user-approval` (`ctx.approval` — requires open turn) + *(new)* `dsh-community-personal-consent-receipts` | **Reuse `ctx.approval` in-turn + New Out-of-Band Receipt Service** | `ctx.approval.request()` handles turn-enclosed tool prompts; dedicated receipt plugin handles idle/Dashboard/teardown approvals |
+| Host↔Client Typed RPC | `@deepseek-ai/dsh-api-gateway` (`typert` lookups & contexts) | **Reuse As-Is** | Restricted RPC bridge so browser UI plugins never directly `inject` host-only services |
+| External Tools & Progressive Skills | `@deepseek-ai/dsh-mcp-client`, `@deepseek-ai/dsh-skill` | **Extend via Community Metadata Plugin** | Wrapped with `CapabilityContract` overlay (provenance, egress allowlist, `brokered_lease`, cleanup hooks) |
+| Execution Sandbox & FS Guards | `@deepseek-ai/dsh-sandbox-policy`, `@deepseek-ai/dsh-fs-observation-policy`, `@deepseek-ai/dsh-sandbox-local` | **Extend via Plugin** | Default-deny egress, per-instance temp volume, credential-free sandbox (upgradable to Docker/microVM) |
+| Recurring Tasks & Commitments | `@deepseek-ai/dsh-schedule` (`packages/schedule/schedule`) | **Wrap via `dsh-community-personal-schedule-guard`** | Bind every schedule entry to `(instanceId, generation)` + tombstone check + Dashboard listing |
+| Dynamic Code & UI Extensions | `@deepseek-ai/dsh-cordis-host-runner`, `@deepseek-ai/dsh-cordis-client-runner`, `@deepseek-ai/dsh-client-ui-cordis`, `@deepseek-ai/dsh-tool-cordis` | **Extend via Community Plugins** | Host-side preflight + container sandbox for L2/L3 gaps; browser-side constrained panels & Trust Dashboard over `dsh-api-gateway` |
+| Sovereign Vault, ABAC, Pushdown | *(Proposed community)* `dsh-community-personal-vault-*` | **New Three-Role Plugin Family** | Strict `vaultStore → vaultAbac → vault` chain, tiered ABAC, closed local compute pushdown |
+| Control Plane & Teardown Ritual | *(Proposed community)* `dsh-community-personal-blueprint`, `change-classifier`, `teardown-finalizer`, `trust-dashboard` | **New Community Plugin Family** | Requirement parsing, deterministic routing, persisted 5-phase Finalizer, Three-Bucket Drain Report |
 
 ### 2.1 End-to-End Layered System Architecture
 
 ```mermaid
 flowchart TB
-    subgraph UI["User Surface & Trust Control Plane (Browser · packages/client + client-ui-cordis)"]
+    subgraph UI["User Surface & Trust Control Plane (Browser · @deepseek-ai/dsh-client-ui-cordis via dsh-api-gateway RPC)"]
         Chat["Unified Chat Entry"]
-        Dash["dsh-trust-dashboard\n(Live Instances · Active Leases & Schedules · Emergency Stop · 1-Click Teardown)"]
+        Dash["personal-trust-dashboard\n(Live Instances · Active Leases & Schedules · Emergency Stop · 1-Click Teardown)"]
         PanelA["Temp Panel A: Housing\n(Constrained A2UI/MCP Apps + Forced Provenance)"]
         PanelB["Temp Panel B: Expense\n(Constrained Checklist Panel)"]
-        RitualUI["dsh-teardown-ritual\n(3-Bucket Drain Report Adjudication)"]
+        RitualUI["personal-teardown-ritual\n(3-Bucket Drain Report · Out-of-Band Consent Receipt)"]
         VaultUI["Personal Vault & Policy Center"]
     end
 
-    subgraph CP["Control Plane Plugins (dsh-personal-bundle)"]
+    subgraph CP["Control Plane Plugins (dsh-community-personal-*)"]
         ReqParser["Requirement Parser\n(Hard / Soft / Caps / Acceptance)"]
-        ChgCls["dsh-change-classifier\n(8 Deterministic Routes)"]
-        CapReg["dsh-capability-contract\n(Contract Overlay over MCP & Skills)"]
-        GapSyn["dsh-gap-synthesizer\n(L0-L3 Tiers · cordis-host-runner Sandbox)"]
-        Gate["Preview & Consent Gate\n(via dsh-user-approval)"]
-        LC["dsh-teardown-finalizer & dsh-reconciler\n(Derive · Reconfigure · 5-Phase Teardown)"]
+        ChgCls["personal-change-classifier\n(8 Deterministic Routes)"]
+        CapReg["personal-capability-contract\n(Contract Overlay over MCP & Skills)"]
+        GapSyn["personal-gap-synthesizer\n(L0-L3 Tiers · Container Sandbox for L3)"]
+        Gate["Consent & Approval Gate\n(In-Turn ctx.approval + Out-of-Band consentReceipts)"]
+        LC["personal-teardown-finalizer & personal-reconciler\n(AgentSetup Derive · Persisted 5-Phase Teardown)"]
     end
 
-    subgraph RP["Runtime Plane (dsh-base + Core Seams 1-4)"]
+    subgraph RP["Runtime Plane (@deepseek-ai/dsh-base + Optional Seams 1-2)"]
         BaseImg["Read-Only Base Profile\n(@deepseek-ai/dsh-base)"]
         InstA["AgentInstance A (Housing)\n(dsh-scope A · Session A · TaskState A · gen=1)"]
         InstB["AgentInstance B (Expense)\n(dsh-scope B · Session B · TaskState B · gen=1)"]
-        StateBus["dsh-task-state\n(Optimistic-Locked session-projection + AG-UI Events)"]
-        Sched["dsh-schedule + dsh-schedule-guard\n(Bound to instanceId + generation)"]
-        PEP["dsh-lease-pep & Brokered Egress Gateway\n(dsh-tools Waterfall Interceptor · CAS generation Check)"]
+        StateBus["personal-task-state\n(Optimistic-Locked sessionProjections + AG-UI Events)"]
+        Sched["@deepseek-ai/dsh-schedule + personal-schedule-guard\n(Bound to instanceId + generation)"]
+        PEP["personal-lease-pep & Brokered Egress Gateway\n(tools/pre-execute Waterfall Interceptor · CAS generation Check)"]
     end
 
-    subgraph DP["Personal Data Plane Plugins (Three-Role ctx.vault)"]
-        DataProxy["dsh-tool-vault & dsh-vault-compute-pushdown\n(Menu-Only Discovery · Local Sensitive Compute)"]
-        ABAC["dsh-vault-abac\n(Category Pre-Auth · Atomic Single-Use · Anti-Aggregation)"]
-        Vault["dsh-vault-sqlite / dsh-vault-pg\n(MVCC · user_fact / ai_inference / temporary)"]
-        Audit["Tombstone Ledger & Minimal Audit Log"]
+    subgraph DP["Personal Data Plane Plugins (Strict Chain: vaultStore -> vaultAbac -> vault)"]
+        DataProxy["personal-tool-vault & personal-vault-pushdown\n(Menu-Only Discovery · Closed Local Pushdown)"]
+        ABAC["personal-vault-abac\n(Category Pre-Auth · Atomic Single-Use · Per-User Anti-Aggregation)"]
+        Vault["personal-vault-sqlite\n(MVCC · user_fact / ai_inference / temporary)"]
+        Audit["Persisted Tombstone Ledger & Audit Log"]
     end
 
     Ext["Authorized External Services\n(MCP Servers · Map APIs · External VR Links)"]
@@ -157,133 +160,106 @@ flowchart TB
 
 ---
 
-## 3. Part A — Minimal Non-Breaking Core Seams (`packages/core/*`)
+## 3. Part A — Minimal, Domain-Agnostic Core Seams (`packages/core/*`)
 
-All four seams below are designed to be **small, strictly additive, and 100% backward-compatible**. Existing DSH profiles (`headless`, `web`, `sdk`, `acp`) require zero changes.
+All seams below are **strictly additive, domain-agnostic, and 100% backward-compatible** with [`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b). Existing DSH profiles (`headless`, `web`, `sdk`, `acp`) require zero changes. **Zero personal-vault, three-bucket teardown, or L2/L3 contract concepts belong in `packages/core/*`.**
 
-### 3.1 Seam 1 (`packages/core/agent`): Named Factories, Instance `generation`, and Tombstone Guard
+- **Primary seams (Seams 1 & 2)** address concrete runtime gaps verified in `packages/core/agent/src/index.ts@9e7a095`.
+- **Optional / deferred seams (Seams 3 & 4)** are documented for completeness but intentionally deferred until a real in-DSH prototype proves existing `9e7a095` primitives (`AgentSetup`, `dsh-scope`, `tools/pre-execute`, `SessionEventMap`, `ctx.sessionProjections`, `@deepseek-ai/dsh-api-gateway`) insufficient.
 
-**Current Friction:** `AgentRegistry.setFactory()` is single-shot and claimed at boot by `dsh-agent-loop` (also noted in upstream Discussion `#7245`). Additionally, `AgentRegistry.resume(sessionId)` has no built-in guard against resurrecting a permanently destroyed instance from a delayed external callback or timer.
+### 3.1 Seam 1 (`packages/core/agent`, Primary): Additive Named Factories & Pre-Activation Admission Guard
 
-**Proposed Seam:**
+**Verified `9e7a095` Friction** ([`packages/core/agent/src/index.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b/packages/core/agent/src/index.ts)):
+1. `AgentRegistry.setFactory(factory)` is a single-shot slot (`if (this.factory !== undefined) throw new Error(...)`), discussed in [Discussion `#7245`](https://github.com/deepseek-ai/deepseek-harness/discussions/7245).
+2. `create(CreateAgentOptions)`, `resume(ResumeAgentOptions)`, and `createFromData(data, CreateAgentFromDataOptions)` have no pre-activation admission hook, so a delayed webhook, timer, or UI retry can inadvertently revive a permanently retired session.
+
+**Proposed Strictly Additive Extension (preserving all existing signatures):**
 
 ```ts
-// packages/core/agent/src/types.ts (additive extension)
+// packages/core/agent/src/index.ts (additive extension over 9e7a095)
+// Preserves existing CreateAgentOptions (sessionId), ResumeAgentOptions (resumeSessionId),
+// CreateAgentFromDataOptions (mode: 'create' | 'restore'), and AgentHandle ({ agent, dispose() }).
 
-export interface AgentInstanceMeta {
-  readonly instanceId: string
-  readonly sessionId: string
-  readonly blueprintId?: string
+export interface AgentAdmissionContext {
+  readonly sessionId: SessionId
+  readonly mode: 'create' | 'resume' | 'restore'
   readonly factoryName: string
-  /** Monotonically increasing epoch; incremented atomically on revoke/reconfigure/teardown. */
-  readonly generation: number
 }
 
-export interface AgentTombstoneGuard {
-  isDestroyed(instanceId: string): Promise<boolean> | boolean
-  assertLive(instanceId: string, expectedGeneration?: number): Promise<void> | void
+/** Domain-agnostic pre-activation guard (e.g., tombstone check, quota check, maintenance lock). */
+export interface AgentAdmissionGuard {
+  assertAllowed(ctx: AgentAdmissionContext): Promise<void> | void
 }
 
-export interface AgentCreateOptions {
-  factoryName?: string // defaults to 'default' for full backward compatibility
-  blueprintId?: string
-  instanceId?: string
-  metadata?: Record<string, unknown>
+export interface CreateAgentOptions {
+  readonly sessionId: SessionId
+  // ...all existing 9e7a095 fields unchanged (meta, seed, parentSource, agentOptions, signal, setup)
+  /** Optional named factory selector; omitted resolves to the default setFactory() slot. */
+  readonly factoryName?: string
 }
 
-export interface AgentRegistry {
-  // Existing single-shot API kept as syntactic sugar for registerFactory('default', factory)
-  setFactory(factory: AgentFactory): () => void
-
-  // Additive named factory registration (returns Cordis-compatible disposer)
-  registerFactory(name: string, factory: AgentFactory): () => void
-
-  // Additive tombstone guard registration (fail-closed if multiple guards register)
-  registerTombstoneGuard(guard: AgentTombstoneGuard): () => void
-
-  // Atomic generation bump (invalidates older leases without destroying the instance)
-  bumpGeneration(instanceId: string, reason: string): Promise<number>
-
-  create(options?: AgentCreateOptions): Promise<AgentHandle>
-  resume(sessionId: string, options?: AgentCreateOptions): Promise<AgentHandle>
+export interface ResumeAgentOptions {
+  readonly resumeSessionId: SessionId
+  // ...all existing 9e7a095 fields unchanged (agentOptions, signal, setup)
+  readonly factoryName?: string
 }
+
+export interface CreateAgentFromDataOptions {
+  readonly mode: 'create' | 'restore'
+  // ...all existing 9e7a095 fields unchanged (agentOptions, signal, setup)
+  readonly factoryName?: string
+}
+
+// Additive methods on AgentRegistry (setFactory remains syntactic sugar for 'default'):
+//   registerFactory(name: string, factory: AgentFactory): () => void
+//   registerAdmissionGuard(guard: AgentAdmissionGuard): () => void
 ```
 
-**Invariants:**
-- If `registerTombstoneGuard` is installed, `resume()` and inbound event routing **must** check `isDestroyed(instanceId)` before instantiating any fiber/session—eliminating lazy-activation resurrection.
-- `bumpGeneration()` executes atomically and emits `agent/generation-bumped` synchronously for immediate PEP cache invalidation.
+> **Where `instanceId`, `generation`, CAS `bumpGeneration`, and tombstones live:** They live **100% outside `packages/core/agent`** inside the community lifecycle ledger plugin (`dsh-community-personal-teardown-finalizer`), which persists `sessionId → instanceId`, generations, and tombstones on disk and installs a single `AgentAdmissionGuard` covering `resume()` and `createFromData(data, { mode: 'restore' })`.
 
-### 3.2 Seam 2 (`packages/core/agent`): Optional Multi-Phase `dispose()` Finalizer Waterfall
+### 3.2 Seam 2 (`packages/core/agent`, Primary): Optional Awaited Disposal Finalizer Hook
 
-**Current Behavior:** `AgentHandle.dispose()` cleanly executes a deterministic 5-step local teardown (stop loop → await exit → unregister → close session writer → unwind Cordis scope).
+**Verified `9e7a095` Behavior:** `AgentHandle.dispose()` stops the loop, unregisters the agent, removes its session from the store, and unwinds its Cordis scope; [`AgentRegistry.emitDisposed`](https://github.com/deepseek-ai/deepseek-harness/blob/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b/packages/core/agent/src/index.ts#L569-L581) fires `agent/disposed` as fire-and-forget `emit` (catching and logging listener rejections without awaiting them).
 
-**Gap:** Plugins owning external sandboxes, brokered OAuth sessions, `dsh-schedule` commitments, or personal data disposition need structured pre- and post-hooks that can verify asynchronous cleanup—and report partial cleanup (`CLEANUP_PENDING`) honestly instead of silently swallowing errors.
+**Gap:** Plugins owning external sandboxes, remote MCP sessions, leases, or `@deepseek-ai/dsh-schedule` jobs cannot reliably await async cleanup before `handle.dispose()` resolves.
 
-**Proposed Seam:**
+**Proposed Domain-Agnostic Hook (zero personal-vault or three-bucket types in core):**
 
 ```ts
-// packages/core/agent/src/lifecycle.ts (additive events on Cordis Context)
+// packages/core/agent/src/index.ts (additive typed events on @deepseek-ai/cordis)
 
-export interface DisposeContext {
-  readonly meta: AgentInstanceMeta
-  readonly reason: 'user_teardown' | 'rollback' | 'emergency_stop' | 'host_shutdown'
-  readonly approvedDrainPlanId?: string
-  /** Plugins register named finalizers that must pass before DESTROYED tombstone is sealed. */
-  readonly finalizers: Set<string>
-  readonly residueReport: TeardownResidueItem[]
+export interface AgentDisposeMeta {
+  readonly agent: Agent
+  /** Open-ended caller/plugin reason string (e.g., 'owner_dispose', 'host_shutdown', 'plugin_teardown'). */
+  readonly reason?: string
+  /** Optional opaque plugin correlation data (never interpreted by core). */
+  readonly metadata?: Readonly<Record<string, unknown>>
 }
 
-export interface TeardownResidueItem {
-  finalizer: string
-  scope: 'platform_controlled' | 'third_party_best_effort' | 'external_irreversible'
-  status: 'cleaned' | 'pending_retry' | 'irreversible_disclosed'
-  detail: string
-}
-
-// Cordis typed events (no-op fast path if no listeners registered):
-// 1. 'agent/before-dispose'  (bail/waterfall: may transition to TEARDOWN_PREVIEW if unapproved)
-// 2. 'agent/revoking'        (parallel: bump generation, revoke leases, halt schedules)
-// 3. 'agent/draining'        (parallel w/ timeout: cancel in-flight tool/MCP calls, kill sandbox)
-// 4. 'agent/cleaning'        (serial: controller commits approved Vault items, purges temp volumes)
-// 5. 'agent/verifying'       (parallel: every registered finalizer verifies zero local residue)
-// 6. 'agent/disposed'        (final: sealed tombstone or CLEANUP_PENDING compensation state)
+// Additive Cordis events (zero-overhead no-op when no listeners register):
+// 1. 'agent/before-dispose'   (bail/serial: optional admission/veto before teardown starts)
+// 2. 'agent/dispose-finalize' (awaited parallel with timeout containment: plugins drain external handles)
+// Existing 'agent/disposed' remains unchanged for post-disposal observers.
 ```
 
-### 3.3 Seam 3 (`packages/core/tools` & `packages/core/scope`): Lease/Generation & Contract Metadata Carrier
+> **Critical Separation — Runtime Release vs. Permanent Business Teardown:** Ordinary `handle.dispose()` (e.g., idle eviction, host shutdown, process restart) **must never** trigger irreversible personal data disposal or seal a `DESTROYED` tombstone. Permanent teardown is initiated solely through the upper `dsh-community-personal-teardown-finalizer` plugin with a verified out-of-band consent receipt, which invokes `handle.dispose()` during its `DRAINING` phase.
 
-**Current Behavior:** `dsh-tools` supports `defineTool`, `ctx.tools.execute()`, `ctx.tools.restrict(filter)`, and waterfall interception, while `dsh-scope` isolates per-agent dispatch.
+### 3.3 Seam 3 (`packages/core/tools`, Optional / Deferred): Opaque Execution Tags
 
-**Proposed Seam:** Attach an immutable `executionMeta` object to every tool invocation context and optional `contract` metadata to tool definitions so zero-trust PEP plugins (`dsh-lease-pep`) can enforce CAS generation, egress allowlists, and credential brokering without forking `dsh-tools`:
+**Verified `9e7a095` Behavior:** `dsh-tools` already dispatches `tools/pre-execute`, `tools/execute`, and `tools/post-execute` waterfalls with `exec.agent` (`ToolExecution` in [`packages/core/tools/src/contracts.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b/packages/core/tools/src/contracts.ts#L311-L330)) and scope-filtered dispatch via `@deepseek-ai/dsh-scope`.
 
-```ts
-export interface ToolContractMeta {
-  contractId: string
-  version: string
-  trustTier: 'builtin' | 'verified_connector' | 'synthesized_l2' | 'synthesized_l3'
-  sideEffect: 'pure_local' | 'external_read' | 'external_write' | 'vault_access'
-  allowedEgress?: string[]
-  credentialMode?: 'none' | 'brokered_lease'
-  requiredProvenanceFields?: string[]
-}
+**Deferred Minimal Seam (only if out-of-tree WeakMap/scope lookup proves insufficient):** Attach an optional opaque readonly bag `tags?: Readonly<Record<string, unknown>>` on `ToolDefinition` / `ToolExecution`. All domain-specific contract fields (`trustTier`, `sideEffect`, `allowedEgress`, `credentialMode`, `requiredProvenanceFields`) stay **100% inside `dsh-community-personal-capability-contract`**, never inside `packages/core/tools`.
 
-export interface ToolExecutionMeta {
-  readonly instanceId: string
-  readonly generation: number
-  readonly runId: string
-  readonly invocationId: string
-  readonly blueprintId?: string
-}
-```
+### 3.4 Seam 4 (`packages/session/session-projection`, Optional / Deferred): Optimistic-Locked Command Convention
 
-### 3.4 Seam 4 (`packages/core/session`): Revisioned Authoritative `TaskState` Command Seam
+**Verified `9e7a095` Behavior:** `@deepseek-ai/dsh-session` exposes a merge-extensible `SessionEventMap` and `@deepseek-ai/dsh-session-projection` (`ctx.sessionProjections`) folds committed events synchronously into validated `wire` views.
 
-**Current Behavior:** `dsh-session` records append-only `SessionEvent` logs and folds state via `session-projection`.
-
-**Proposed Seam:** Expose a lightweight optimistic-locked command dispatch helper on `session-projection` so chat turns and `client-ui-cordis` browser panels mutate the exact same typed `TaskState` projection with zero split-brain:
+**Out-of-Tree First (no core change required in Stage 0):** `dsh-community-personal-task-state` defines custom `SessionEventMap` events and exposes an optimistic-locked command endpoint over `@deepseek-ai/dsh-api-gateway` (`typert`) with complete conflict/idempotency/revocation outcomes:
 
 ```ts
 export interface StateCommand<TPatch = unknown> {
   readonly instanceId: string
+  readonly generation: number         // rejects commands from revoked/stale generations
   readonly commandId: string          // idempotency key
   readonly expectedRevision: number   // optimistic lock
   readonly actor: 'user_panel' | 'agent_turn' | 'lifecycle_controller'
@@ -291,111 +267,119 @@ export interface StateCommand<TPatch = unknown> {
   readonly payload: TPatch
 }
 
-export interface StateCommitResult<TState = unknown> {
-  readonly revision: number
-  readonly snapshot?: TState
-  readonly delta: JsonPatchOperation[] // RFC 6902 (AG-UI STATE_DELTA compatible)
-}
+export type StateCommitResult<TState = unknown> =
+  | { readonly status: 'committed'; readonly revision: number; readonly delta: JsonPatchOperation[] }
+  | { readonly status: 'duplicate'; readonly revision: number; readonly snapshot: TState }
+  | { readonly status: 'version_conflict'; readonly currentRevision: number; readonly snapshot: TState }
+  | { readonly status: 'revoked'; readonly liveGeneration: number; readonly lifecycleState: string }
 ```
+
+When a client observes a `version_conflict` or a revision gap (`incomingRevision > localRevision + 1`), it resynchronizes from the authoritative `snapshot` before re-enabling mutations.
 
 ---
 
-## 4. Part B — Complete Upper Plugin Stack (`@deepseek-ai/dsh-personal-bundle`)
+## 4. Part B — Out-of-Tree Community Plugin Stack (`dsh-personal-bundle`)
 
-### 4.1 Plugin Inventory & Three-Role Seam Matrix
+### 4.1 Five Composable Plugin Domains & Verified Dependency Matrix
 
-Every plugin below follows DSH's **Three-Role Seam Pattern** (*Definition → Provider → Consumer*) and registers all hooks/resources via `ctx.effect()` so unloading cleanly reverses effects:
+All proposed packages below are **unbuilt community specifications** under the neutral namespace `dsh-community-personal-*` (distinct from official `@deepseek-ai/dsh-*` packages). Dependencies reference verified `9e7a095` service names (`agents`, `tools`, `sessions`, `sessionProjections`, `approval`, `schedule`, `skills`, `typertGateway`).
 
-| Domain | Package Name | Three-Role | `inject` Dependencies | `provide` Service / Role | Reversible `ctx.effect` Behavior |
+- **Strict Vault dependency direction:** `vaultStore` (`dsh-community-personal-vault-sqlite`) → `vaultAbac` → `vault` (`ctx.vault` facade) → `vaultPushdown` & `tool-vault` (eliminating circular or inverted storage/facade dependencies).
+- **Strict Host↔Client boundary:** Browser UI plugins (`ui-a2ui`, `trust-dashboard`, `teardown-ritual`) run inside `@deepseek-ai/dsh-web-app` / `@deepseek-ai/dsh-client-ui-cordis` and talk to host services exclusively via **`@deepseek-ai/dsh-api-gateway` (`typert`) restricted RPC**—never directly `inject`-ing host-only services.
+
+| Domain | Proposed Community Package | Role & Runtime Side | Verified `inject` / RPC Boundary | `provide` Service / Responsibility | Reversible `ctx.effect` Behavior |
 |---|---|---|---|---|---|
-| **Control Plane** | `dsh-blueprint` | Definition + Provider | `agents` | `ctx.blueprints` (`AgentBlueprintRegistry`) | Unregisters blueprints on unload |
-| **Control Plane** | `dsh-change-classifier` | Provider | `agents`, `blueprints`, `userApproval` | `ctx.changeClassifier` (8-route deterministic router) | Detaches turn-routing interceptors |
-| **Control Plane** | `dsh-capability-contract` | Definition + Provider | `tools`, `skills` | `ctx.contracts` (hard contract filter + gap diagnostics over MCP/Skills) | Restores base tool catalog projection |
-| **Control Plane** | `dsh-gap-synthesizer` | Consumer | `contracts`, `dynamicCordisRunner`, `userApproval` | L0–L3 gap handler hooking into Creator Mode `node:vm`/sandbox | Unloads ephemeral synthesized L2/L3 plugin fibers |
-| **Runtime & Teardown** | `dsh-lease-pep` | Provider + Interceptor | `agents`, `tools`, `scope`, `userApproval` | `ctx.leases` (CAS `generation` Lease PEP + brokered egress proxy) | Revokes active leases & detaches `tool/before-execute` |
-| **Runtime & Teardown** | `dsh-schedule-guard` | Interceptor | `agents`, `leases`, `schedule` | Binds `dsh-schedule` jobs to `(instanceId, generation)` + tombstone check | Cancels instance timers on `agent/revoking` |
-| **Runtime & Teardown** | `dsh-teardown-finalizer` | Provider | `agents`, `leases`, `vault`, `userApproval` | `ctx.teardown` (5-phase Finalizer orchestrator + tombstone ledger) | Unregisters `agent/*` teardown waterfall listeners |
-| **Runtime & Teardown** | `dsh-reconciler` | Background Service | `agents`, `teardown` | Periodic orphan/crash `CLEANUP_PENDING` compensation loop | Stops reconciler interval on host shutdown |
-| **Personal Data Plane** | `dsh-vault` | **Definition** | *(none)* | `ctx.vault` abstract service contract (`PersonalRecord` + catalog) | Pure seam definition |
-| **Personal Data Plane** | `dsh-vault-sqlite` / `dsh-vault-pg` | **Provider** | `vault` | MVCC storage, optimistic-locked writes, tombstone/audit persistence | Closes DB pool cleanly |
-| **Personal Data Plane** | `dsh-vault-abac` | **Policy Provider** | `vault`, `leases`, `userApproval` | NIST ABAC engine, atomic single-use grants, aggregation detector | Flushes in-memory grant nonces & detaches hooks |
-| **Personal Data Plane** | `dsh-vault-compute-pushdown` | **Trusted Local Service** | `vault`, `vaultAbac` | Local sensitive predicates (e.g., `geo.distance_bucket`) returning coarse signals | Deregisters local pushdown evaluators |
-| **Personal Data Plane** | `dsh-tool-vault` | **Consumer** | `tools`, `vault`, `vaultAbac` | Exposes menu-only `vault_list_catalog` & gated `vault_query` tools | Unregisters model-facing vault tools |
-| **Dual-Surface Sync** | `dsh-task-state` | Provider | `session`, `agents` | `ctx.taskState` (revisioned state + AG-UI `STATE_SNAPSHOT`/`STATE_DELTA`) | Detaches projection subscribers |
-| **Dual-Surface Sync** | `dsh-ui-surface-a2ui` | Client Consumer | `taskState`, `clientUiCordis` | Constrained trusted React component registry + mandatory provenance badges | Unmounts instance panel on `agent/disposed` |
-| **Trust & Ritual UI** | `dsh-trust-dashboard` | Client Consumer | `agents`, `leases`, `schedule`, `teardown` | User Trust Dashboard (live instances, leases, schedules, emergency stop) | Unmounts sidebar/dashboard route |
-| **Trust & Ritual UI** | `dsh-teardown-ritual` | Client Consumer | `teardown`, `vault`, `userApproval` | Interactive 3-Bucket Drain Report UI + local-vs-external residue report | Unmounts modal/drawer views |
+| **1. Personal Data Plane** | `dsh-community-personal-vault-sqlite` | Storage Provider (Host) | *(none)* | `ctx.vaultStore` (MVCC SQLite/PG storage, optimistic-locked writes, audit log) | Closes DB pool cleanly |
+| **1. Personal Data Plane** | `dsh-community-personal-vault-abac` | Policy Provider (Host) | `vaultStore`, `leases`, `approval`, `consentReceipts` | `ctx.vaultAbac` (NIST ABAC, atomic single-use grants, per-user anti-aggregation) | Flushes grant nonces & detaches hooks |
+| **1. Personal Data Plane** | `dsh-community-personal-vault` | Facade Service (Host) | `vaultStore`, `vaultAbac` | `ctx.vault` (`PersonalRecord` API, menu-only catalog, idempotent teardown commit) | Deregisters `ctx.vault` facade |
+| **1. Personal Data Plane** | `dsh-community-personal-vault-pushdown` | Trusted Local Service (Host) | `vaultStore`, `vaultAbac` | `ctx.vaultPushdown` (closed predicate registry e.g. `geo.distance_bucket`) | Deregisters local pushdown evaluators |
+| **1. Personal Data Plane** | `dsh-community-personal-tool-vault` | Model Consumer (Host) | `tools`, `vault`, `vaultPushdown` | Exposes menu-only `vault_list_catalog` & gated `vault_query`/`vault_pushdown` tools | Unregisters model-facing vault tools |
+| **2. Isolation & Teardown** | `dsh-community-personal-consent-receipts` | Provider (Host) | `typertGateway` | `ctx.consentReceipts` (out-of-band signed receipts for Dashboard/teardown, separate from turn-bound `ctx.approval`) | Clears active receipt challenge handlers |
+| **2. Isolation & Teardown** | `dsh-community-personal-lease-pep` | Provider + Interceptor (Host) | `agents`, `tools`, `approval` | `ctx.leases` (CAS `generation` Lease PEP on `tools/pre-execute` + brokered egress proxy) | Revokes active leases & detaches `tools/pre-execute` |
+| **2. Isolation & Teardown** | `dsh-community-personal-schedule-guard` | Interceptor (Host) | `agents`, `leases`, `schedule` | Binds `@deepseek-ai/dsh-schedule` jobs to `(instanceId, generation)` + tombstone check | Cancels instance timers on teardown/emergency stop |
+| **2. Isolation & Teardown** | `dsh-community-personal-teardown-finalizer` | Provider (Host) | `agents`, `leases`, `vault`, `consentReceipts` | `ctx.teardown` (persisted 5-phase Finalizer ledger + `sessionId → instanceId` tombstones) | Unregisters disposal hooks & admission guard |
+| **2. Isolation & Teardown** | `dsh-community-personal-reconciler` | Background Service (Host) | `teardown` | Periodic crash/orphan `CLEANUP_PENDING` reconciliation loop from persisted ledger | Stops reconciler interval on host shutdown |
+| **3. Control Plane** | `dsh-community-personal-blueprint` | Provider (Host) | `agents` | `ctx.blueprints` (`AgentBlueprintRegistry`, aligned with `@deepseek-ai/dsh-agent-preset-registry`) | Unregisters blueprints on unload |
+| **3. Control Plane** | `dsh-community-personal-change-classifier` | Provider (Host) | `agents`, `blueprints`, `consentReceipts` | `ctx.changeClassifier` (8-route deterministic turn router) | Detaches routing interceptors |
+| **3. Control Plane** | `dsh-community-personal-capability-contract` | Provider (Host) | `tools`, `skills` | `ctx.contracts` (signed `CapabilityContract` overlay, hard filter & gap diagnostics) | Restores base tool catalog view |
+| **3. Control Plane** | `dsh-community-personal-gap-synthesizer` | Consumer (Host) | `contracts`, `consentReceipts` | L0–L3 gap synthesis (`node:vm` preflight only; container/microVM sandbox for untrusted L3) | Unloads ephemeral synthesized plugin fibers |
+| **4. Dual-Surface Sync** | `dsh-community-personal-task-state` | Provider (Host) | `sessions`, `sessionProjections`, `agents`, `typertGateway` | `ctx.taskState` (revisioned state via `SessionEventMap` + `sessionProjections` + `typert` commands) | Detaches projection & RPC handlers |
+| **4. Dual-Surface Sync** | `dsh-community-personal-ui-a2ui` | Client Consumer (Browser) | `dsh-client-ui-cordis` + `dsh-api-gateway` RPC | Constrained trusted React component registry + mandatory provenance badges | Unmounts instance panel on `DESTROYED` |
+| **5. Trust & Ritual UI** | `dsh-community-personal-trust-dashboard` | Client Consumer (Browser) | `dsh-client-ui-cordis` + `dsh-api-gateway` RPC | User Trust Dashboard (live instances, leases, schedules, emergency stop) via restricted host RPC | Unmounts dashboard route |
+| **5. Trust & Ritual UI** | `dsh-community-personal-teardown-ritual` | Client Consumer (Browser) | `dsh-client-ui-cordis` + `dsh-api-gateway` RPC | Interactive 3-Bucket Drain Report UI issuing out-of-band consent receipts over RPC | Unmounts modal/drawer views |
 
-### 4.2 Profile Composition via `cordis.patch.yml` (Zero Core Forking)
+### 4.2 Profile Composition via `cordis.patch.yml` (Verified `- insert:` Syntax)
 
-Users opt into the personal revocable agent profile by layering `@deepseek-ai/dsh-personal-bundle` onto `@deepseek-ai/dsh-base` + `@deepseek-ai/dsh-web-app`:
+Verified against [`packages/bundle/base/cordis.patch.yml`](https://github.com/deepseek-ai/deepseek-harness/blob/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b/packages/bundle/base/cordis.patch.yml), DSH patch files are YAML sequences of patch operations (`- insert:`), not top-level `plugins:` maps. Host and client plugins are mounted in their respective bundle patches (all `dsh-community-personal-*` packages below are **illustrative / not yet published**; see [`spike/cordis.patch.example.yml`](../../spike/cordis.patch.example.yml)):
 
 ```yaml
-# ~/.dsh/profiles/personal/cordis.patch.yml
-# Stacks cleanly atop @deepseek-ai/dsh-base + @deepseek-ai/dsh-web-app
-plugins:
-  # 1. Sovereign Personal Data Plane (Three-Role Seam)
-  - id: personal-vault-seam
-    name: '@deepseek-ai/dsh-vault'
-  - id: personal-vault-store
-    name: '@deepseek-ai/dsh-vault-sqlite'
-    config:
-      dbPath: '${DSH_HOME}/personal-vault.db'
-      enableAuditTombstones: true
-  - id: personal-vault-abac
-    name: '@deepseek-ai/dsh-vault-abac'
-    config:
-      sensitiveGrantTtlSec: 60
-      aggregationWindowSec: 300
-      maxGeoQueriesPerWindow: 5
-  - id: personal-vault-pushdown
-    name: '@deepseek-ai/dsh-vault-compute-pushdown'
-  - id: personal-vault-tools
-    name: '@deepseek-ai/dsh-tool-vault'
+# Host profile patch (layered atop @deepseek-ai/dsh-base)
+- insert:
+    # 1. Sovereign Personal Data Plane (strict chain: store -> abac -> vault -> pushdown/tools)
+    - id: personal-vault-store
+      name: 'dsh-community-personal-vault-sqlite'
+      config:
+        dbPath: '${DSH_HOME}/personal-vault.db'
+        enableAuditTombstones: true
+    - id: personal-vault-abac
+      name: 'dsh-community-personal-vault-abac'
+      config:
+        sensitiveGrantTtlSec: 60
+        aggregationWindowSec: 300
+        maxGeoQueriesPerWindow: 5
+    - id: personal-vault
+      name: 'dsh-community-personal-vault'
+    - id: personal-vault-pushdown
+      name: 'dsh-community-personal-vault-pushdown'
+    - id: personal-vault-tools
+      name: 'dsh-community-personal-tool-vault'
 
-  # 2. Runtime Isolation, Lease PEP & Verified Teardown
-  - id: personal-lease-pep
-    name: '@deepseek-ai/dsh-lease-pep'
-    config:
-      defaultEgressPolicy: deny
-      revocationBroadcastSlaMs: 2000
-      credentialBrokerMode: gateway_only
-  - id: personal-schedule-guard
-    name: '@deepseek-ai/dsh-schedule-guard'
-  - id: personal-teardown-finalizer
-    name: '@deepseek-ai/dsh-teardown-finalizer'
-    config:
-      drainTimeoutSec: 30
-      requireThreeBucketRitual: true
-  - id: personal-reconciler
-    name: '@deepseek-ai/dsh-reconciler'
-    config:
-      reconcileIntervalSec: 60
+    # 2. Out-of-Band Consent Receipts, Lease PEP & Persisted Teardown
+    - id: personal-consent-receipts
+      name: 'dsh-community-personal-consent-receipts'
+    - id: personal-lease-pep
+      name: 'dsh-community-personal-lease-pep'
+      config:
+        defaultEgressPolicy: deny
+        revocationTargetSlaMs: 2000
+        credentialBrokerMode: gateway_only
+    - id: personal-schedule-guard
+      name: 'dsh-community-personal-schedule-guard'
+    - id: personal-teardown-finalizer
+      name: 'dsh-community-personal-teardown-finalizer'
+      config:
+        drainTimeoutSec: 30
+        requireThreeBucketRitual: true
+    - id: personal-reconciler
+      name: 'dsh-community-personal-reconciler'
+      config:
+        reconcileIntervalSec: 60
 
-  # 3. Control Plane & Declarative Capability Contracts
-  - id: personal-blueprints
-    name: '@deepseek-ai/dsh-blueprint'
-  - id: personal-change-classifier
-    name: '@deepseek-ai/dsh-change-classifier'
-  - id: personal-capability-contracts
-    name: '@deepseek-ai/dsh-capability-contract'
-  - id: personal-gap-synthesizer
-    name: '@deepseek-ai/dsh-gap-synthesizer'
-    config:
-      maxAutoTier: L2 # L3 executable code always requires sandbox test + explicit approval
-      promotePrivateArtifactsToSharedCatalog: false
+    # 3. Control Plane & Revisioned TaskState
+    - id: personal-blueprints
+      name: 'dsh-community-personal-blueprint'
+    - id: personal-change-classifier
+      name: 'dsh-community-personal-change-classifier'
+    - id: personal-capability-contracts
+      name: 'dsh-community-personal-capability-contract'
+    - id: personal-gap-synthesizer
+      name: 'dsh-community-personal-gap-synthesizer'
+      config:
+        maxAutoTier: L2 # L3 untrusted code requires OS/container/microVM sandbox + explicit approval
+        promotePrivateArtifactsToSharedCatalog: false
+    - id: personal-task-state
+      name: 'dsh-community-personal-task-state'
 
-  # 4. Dual-Surface State Sync & Trust Control Plane UI
-  - id: personal-task-state
-    name: '@deepseek-ai/dsh-task-state'
-  - id: personal-ui-a2ui
-    name: '@deepseek-ai/dsh-ui-surface-a2ui'
-    config:
-      enforceProvenanceBadges: true
-  - id: personal-trust-dashboard
-    name: '@deepseek-ai/dsh-trust-dashboard'
-  - id: personal-teardown-ritual
-    name: '@deepseek-ai/dsh-teardown-ritual'
+# Client profile patch (layered separately atop @deepseek-ai/dsh-web-app; talks to host via dsh-api-gateway RPC)
+- insert:
+    - id: personal-ui-a2ui
+      name: 'dsh-community-personal-ui-a2ui'
+      config:
+        enforceProvenanceBadges: true
+    - id: personal-trust-dashboard
+      name: 'dsh-community-personal-trust-dashboard'
+    - id: personal-teardown-ritual
+      name: 'dsh-community-personal-teardown-ritual'
 ```
 
 ---
@@ -441,7 +425,7 @@ lifecycle:
   mode: user_managed_until_teardown
 ```
 
-#### 4.3.2 Deterministic Eight-Route Change Classifier (`dsh-change-classifier`)
+#### 4.3.2 Deterministic Eight-Route Change Classifier (`dsh-community-personal-change-classifier`)
 
 To avoid tearing down and rebuilding an agent on minor adjustments, every runtime user turn passes through an explicit classifier:
 
@@ -452,15 +436,15 @@ To avoid tearing down and rebuilding an agent on minor adjustments, every runtim
 | *"Add morning rush-hour subway commute analysis"* | `CAPABILITY_CHANGE` | Return to Control Plane → contract resolution → incremental permission preview → `RECONFIGURING` (`generation + 1`) |
 | *"Check for new listings every morning at 08:00"* | `COMMITMENT_ADD` | Create `dsh-schedule` job bound to `(instanceId, generation)` → surface in Trust Dashboard |
 | *"Also organize my expense receipts this month"* | `NEW_INSTANCE_FORK` | Do **not** pollute Housing instance; derive isolated `Expense AgentInstance` from read-only base |
-| *"Stop accessing my office address"* | `PERMISSION_REVOKE` | CAS `bumpGeneration()` → revoke associated Lease immediately (P95 ≤ 2s) |
+| *"Stop accessing my office address"* | `PERMISSION_REVOKE` | CAS generation bump and lease revocation (design target: P95 ≤ 2s, unbenchmarked) |
 | *"Close the housing panel"* | `UI_DISMISS` | Unmount panel view only; instance & `TaskState` stay intact |
 | *"Housing search is done, clear this agent"* | `TEARDOWN_REQUEST` | Enter `TEARDOWN_PREVIEW` (Three-Bucket Drain Report) |
 
-> **Safety Rule:** LLMs may assist intent recognition, but any route involving **privilege expansion, external write side effects, recurring schedule creation, or instance teardown** must pass deterministic policy validation and `dsh-user-approval`.
+> **Safety Rule:** LLMs may assist intent recognition, but any route involving **privilege expansion, external write side effects, recurring schedule creation, or instance teardown** must pass deterministic policy validation plus user consent (in-turn via `ctx.approval` or out-of-band via `ctx.consentReceipts`).
 
 #### 4.3.3 `CapabilityContract` Schema (Overlay over `dsh-mcp-client` & `dsh-skill`)
 
-Tool names and JSON Schemas alone cannot distinguish "sale price" from "monthly rent" or prevent unverified MCP servers from exfiltrating data. `dsh-capability-contract` attaches a signed contract overlay:
+Tool names and JSON Schemas alone cannot distinguish "sale price" from "monthly rent" or prevent unverified MCP servers from exfiltrating data. `dsh-community-personal-capability-contract` attaches a signed contract overlay:
 
 ```yaml
 apiVersion: dsh-personal/v1
@@ -518,8 +502,8 @@ Resolution strictly runs **Hard Contract Filtering** (*trust tier, schema & sema
 |---|---|---|---|
 | **L0** | Direct reuse of verified capability | `dsh-mcp-client` approved server, local `geo.distance_bucket` | Allowed by default per Blueprint |
 | **L1** | Compose existing tools + `SKILL.md` workflow (`dsh-skill`) | Multi-factor listing explanation & filtering guide | Preview approval before mount |
-| **L2** | Constrained pure scoring expressions / declarative A2UI panel spec | Custom weighted scoring formula, comparison table spec | Static side-effect allowlist + `cordis-host-runner` (`node:vm`) dry-run + preview approval |
-| **L3** | Synthesized executable code / private file adapter | Parser for user-imported private CSV listings | Isolated container sandbox + auto-generated unit tests + explicit approval; **never auto-promoted to shared catalog** (prevents private data leakage) |
+| **L2** | Constrained pure scoring expressions / declarative A2UI panel spec | Custom weighted scoring formula, comparison table spec | Static side-effect allowlist + `node:vm` syntax/dry-run preflight only *(per [Node.js `node:vm` docs](https://nodejs.org/api/vm.html), `node:vm` is NOT a security boundary for untrusted code)* + preview approval |
+| **L3** | Synthesized executable code / private file adapter | Parser for user-imported private CSV listings | Isolated OS/container/microVM sandbox (never `node:vm` alone) + auto-generated unit tests + explicit approval; **never auto-promoted to shared catalog** (prevents private data leakage) |
 
 > **Data Island Honesty:** L0–L3 cannot fabricate access to unauthorized proprietary portals (closed listings, proprietary VR engines). Uncovered external data gaps must disclose transparent fallbacks: authorized MCP connector, user CSV import, external VR link passthrough, or narrowed task scope.
 
@@ -527,7 +511,7 @@ Resolution strictly runs **Hard Contract Filtering** (*trust tier, schema & sema
 
 ### 4.4 Runtime Isolation, Lease PEP & Verified Teardown Plugins
 
-#### 4.4.1 Rollback-Protected Derivation Transaction
+#### 4.4.1 Rollback-Protected Pre-Publication Derivation Transaction (Aligned with `9e7a095` `AgentSetup`)
 
 ```ts
 export async function derivePersonalAgent(
@@ -535,10 +519,11 @@ export async function derivePersonalAgent(
   userId: string,
   approvedPlan: ApprovedDerivationPlan,
 ): Promise<AgentHandle> {
-  verifyPlanDigest(approvedPlan)
-  await ctx.userApproval.verifyRecordedConsent(userId, approvedPlan.consentId)
+  const planDigest = verifyPlanDigest(approvedPlan)
+  // Out-of-band receipt verification (separate from DSH's turn-bound ctx.approval.request())
+  await ctx.consentReceipts.verify(userId, approvedPlan.consentReceiptId, planDigest)
 
-  // Step 1: Persist reservation FIRST so crashes never leak unindexed orphan resources
+  // Step 1: Persist reservation & sessionId -> instanceId ledger FIRST so crashes never leak orphans
   const reservation = await ctx.teardown.reserveInstance({
     ownerId: userId,
     blueprintId: approvedPlan.blueprint.id,
@@ -546,8 +531,9 @@ export async function derivePersonalAgent(
   })
 
   try {
-    // Step 2: Provision isolated sandbox volume & network egress boundary
-    const sandbox = await ctx.sandbox.provision({
+    // Step 2: Provision isolated temp volume & egress boundary via proposed community wrapper
+    // (upstream `@deepseek-ai/dsh-sandbox` exposes `confine()` / `describe()`, not `provision()`)
+    const sandbox = await ctx.personalSandbox.provision({
       instanceId: reservation.instanceId,
       defaultEgress: 'deny',
       allowedEgress: approvedPlan.allowedEgress,
@@ -561,17 +547,25 @@ export async function derivePersonalAgent(
       grants: approvedPlan.permissions,
     })
 
-    // Step 4: Derive isolated DSH AgentHandle via Seam 1 (named factory + scoped tool restrictions)
+    // Step 4: Create isolated DSH AgentHandle using real 9e7a095 CreateAgentOptions + setup()
+    // Tool restrictions & tools/pre-execute PEP bind BEFORE publication (zero start-before-restrict TOCTOU)
     const handle = await ctx.agents.create({
-      factoryName: approvedPlan.factoryName ?? 'default',
-      blueprintId: approvedPlan.blueprint.id,
-      instanceId: reservation.instanceId,
-      metadata: { leases: leases.map(l => l.id), sandboxId: sandbox.id },
+      sessionId: reservation.sessionId,
+      meta: { agentPreset: approvedPlan.blueprint.id },
+      setup: async (agentCtx, _agent) => {
+        agentCtx.tools.restrict({ allow: approvedPlan.allowedToolNames })
+        await ctx.contracts.bindToAgentContext(agentCtx, approvedPlan.capabilities, leases)
+        return {
+          commit: () => {
+            if (ctx.teardown.isDestroyed(reservation.instanceId)) {
+              throw new Error(`instance ${reservation.instanceId} tombstoned during setup`)
+            }
+          },
+        }
+      },
     })
 
-    // Step 5: Bind verified capabilities & healthcheck
-    await ctx.contracts.bindToScope(handle.scope, approvedPlan.capabilities, leases)
-    await ctx.teardown.markActive(reservation.instanceId)
+    await ctx.teardown.markActive(reservation.instanceId, sandbox.id)
     return handle
   } catch (err) {
     // Idempotent rollback releases every reserved/created resource
@@ -590,18 +584,18 @@ Never rely on System Prompts ("please don't peek at reimbursement data") for iso
 3. **Filesystem & Temp Volume Isolation:** Dedicated per-instance scratch directory / container volume; `dsh-fs-observation-policy` guards writes.
 4. **Execution Environment Isolation:** Process/container sandbox per instance; high-sensitivity workloads upgrade seamlessly via DSH's sandbox provider seam to microVMs (e.g., Firecracker).
 5. **Egress Network Isolation:** Default-deny outbound network; only domains declared in approved `CapabilityContract.permissions.allowed_egress` pass.
-6. **Credential Isolation:** Long-lived API keys/OAuth tokens live exclusively inside the brokered gateway (`dsh-lease-pep`), never inside sandbox env vars or files.
-7. **Tool & Listener Scope Isolation:** Enforced via `@deepseek-ai/dsh-scope` (`ctx.tools.restrict()` + agent-scoped event listeners).
-8. **Schedule Isolation:** Every `dsh-schedule` entry carries `(instanceId, generation)` and checks tombstone/lease liveness before firing.
-9. **Event & Panel Isolation:** `dsh-task-state` channels and `client-ui-cordis` panels reject any command targeting a paused/destroyed instance.
+6. **Credential Isolation:** Long-lived API keys/OAuth tokens live exclusively inside the brokered gateway (`dsh-community-personal-lease-pep`), never inside sandbox env vars or files.
+7. **Tool & Listener Scope Isolation:** Enforced via `@deepseek-ai/dsh-scope` (`agentCtx.tools.restrict()` + agent-scoped event listeners installed during `AgentSetup`).
+8. **Schedule Isolation:** Every `@deepseek-ai/dsh-schedule` entry carries `(instanceId, generation)` and checks tombstone/lease liveness before firing.
+9. **Event & Panel Isolation:** `dsh-community-personal-task-state` channels and `@deepseek-ai/dsh-client-ui-cordis` panels reject any command targeting a paused, frozen, or destroyed instance.
 10. **Budget & Rate-Limit Isolation:** Independent per-instance token/cost caps and per-capability RPM limits.
 
 #### 4.4.3 CAS `Lease + generation` Revocation & Anti-TOCTOU
 
-Inside `dsh-lease-pep` (mounted as a waterfall interceptor on `dsh-tools` `tool/before-execute`):
-- Every tool call, Vault query, external egress request, and `dsh-schedule` trigger presents `(instanceId, generation)` from Seam 3.
-- Revocation or teardown executes an **atomic CAS transaction**: `generation = generation + 1`, marks lease revoked / teardown state active, and persists the transition before returning.
-- Any in-flight or newly dispatched call bearing an older `generation` fails closed at the PEP interceptor (target P95 ≤ 2s across gateway caches).
+Inside `dsh-community-personal-lease-pep` (mounted as a waterfall interceptor on `dsh-tools` **`tools/pre-execute`**):
+- Every tool call, Vault query, external egress request, and `@deepseek-ai/dsh-schedule` trigger is checked against the instance's live `(instanceId, generation)` persisted in the lifecycle ledger (`sessionId → instanceId` mapping persisted across restarts).
+- Revocation executes a **compare-and-swap (CAS) transition** requiring `{ instanceId, expectedGeneration, operationId }`: returns a discriminated outcome (`bumped | duplicate | conflict | destroyed`) and persists the updated generation before acknowledging.
+- Any in-flight or newly dispatched call bearing an older `generation` fails closed at the PEP interceptor (design target: P95 ≤ 2s; unbenchmarked). Cross-process or multi-worker deployments must verify against the shared persisted ledger/short-TTL cache rather than relying solely on in-process synchronous events.
 
 #### 4.4.4 Full Lifecycle State Machine & Anti-Resurrection Guarantee
 
@@ -617,29 +611,38 @@ stateDiagram-v2
     APPROVED --> PROVISIONING
     PROVISIONING --> ROLLING_BACK: Allocation failure
     ROLLING_BACK --> FAILED
-    PROVISIONING --> ACTIVE: Healthcheck passed
+    PROVISIONING --> ACTIVE: AgentSetup commit passed
 
     ACTIVE --> ACTIVE: PARAM_UPDATE (local recompute)
     ACTIVE --> RECONFIGURING: CAPABILITY_CHANGE (approved, gen+1)
     RECONFIGURING --> ACTIVE
     ACTIVE --> PAUSED: User pauses
     PAUSED --> ACTIVE: User resumes
+    ACTIVE --> EMERGENCY_FROZEN: Emergency stop (immediate CAS gen+1 + halt schedules)
+    PAUSED --> EMERGENCY_FROZEN: Emergency stop
 
-    ACTIVE --> TEARDOWN_PREVIEW: Teardown requested
-    PAUSED --> TEARDOWN_PREVIEW: Teardown requested
-    FAILED --> TEARDOWN_PREVIEW: Fault cleanup
-    TEARDOWN_PREVIEW --> ACTIVE: User cancels
-    TEARDOWN_PREVIEW --> TEARDOWN_APPROVED: 3-Bucket Drain Report completed
-    TEARDOWN_APPROVED --> REVOKING: Freeze + CAS gen+1 + revoke leases
-    REVOKING --> CLEANUP_PENDING: Enter Finalizer reconciliation
-    CLEANUP_PENDING --> DRAINING: Cancel & drain in-flight tasks
-    DRAINING --> CLEANING: Controller commits Bucket 1/2 + purges temp
+    ACTIVE --> TEARDOWN_PREVIEW: Teardown requested (record previousState)
+    PAUSED --> TEARDOWN_PREVIEW: Teardown requested (record previousState)
+    FAILED --> TEARDOWN_PREVIEW: Fault cleanup (record previousState)
+    EMERGENCY_FROZEN --> TEARDOWN_PREVIEW: Deferred 3-bucket adjudication (record previousState)
+    TEARDOWN_PREVIEW --> ACTIVE: Cancel when previousState == ACTIVE
+    TEARDOWN_PREVIEW --> PAUSED: Cancel when previousState == PAUSED
+    TEARDOWN_PREVIEW --> FAILED: Cancel when previousState == FAILED
+    TEARDOWN_PREVIEW --> EMERGENCY_FROZEN: Cancel when previousState == EMERGENCY_FROZEN
+
+    TEARDOWN_PREVIEW --> TEARDOWN_APPROVED: 3-Bucket Drain Report + consent receipt
+    TEARDOWN_APPROVED --> REVOKING: Persist plan + CAS gen+1 + revoke leases/schedules
+    REVOKING --> DRAINING: Cancel in-flight tools + handle.dispose()
+    DRAINING --> CLEANING: Idempotent Vault commit (drainPlanId) + purge temp
     CLEANING --> VERIFYING: Zero-residue finalizer checks
-    VERIFYING --> CLEANUP_PENDING: Residue found / retry needed
+    VERIFYING --> CLEANUP_PENDING: Residue found or crash recovery needed
+    CLEANUP_PENDING --> DRAINING: Persisted reconciler retry
     VERIFYING --> DESTROYED: All checks pass + seal immutable tombstone
 ```
 
-> **Anti-Resurrection Invariant:** If a delayed webhook, async MCP response, or `dsh-schedule` trigger arrives after `DESTROYED`, Seam 1's `AgentTombstoneGuard` rejects re-instantiation outright and routes the stray message to an isolated dead-letter audit log—never lazily reviving the dead `instanceId`.
+> **Two Critical State-Machine Invariants:**
+> 1. **Exact Cancel Fidelity:** Entering `TEARDOWN_PREVIEW` records `previousState`; cancelling strictly returns to `previousState` and **never revives** a `PAUSED`, `FAILED`, or `EMERGENCY_FROZEN` instance into `ACTIVE`.
+> 2. **Anti-Resurrection & Separate `CLEANUP_PENDING`:** `CLEANUP_PENDING` is strictly the persisted failure/crash reconciliation state (never a happy-path pass-through). Once `DESTROYED` is sealed, Seam 1's `AgentAdmissionGuard` rejects `resume()` and `createFromData(data, { mode: 'restore' })` outright and routes stray callbacks to a dead-letter audit log.
 
 ---
 
@@ -694,68 +697,89 @@ Avoid heavy RDF/OWL ontologies while preserving cross-task interoperability (e.g
 }
 ```
 
-#### 4.5.3 Cordis `ctx.vault` Service Contract (`@deepseek-ai/dsh-vault`)
+#### 4.5.3 Cordis `ctx.vault` Service Contract (`dsh-community-personal-vault`)
 
 ```ts
-// packages/personal/vault/src/index.ts (Three-Role Definition Seam)
+// Community plugin facade (`super(ctx, 'vault')`, matching verified Cordis Service pattern in DSH 9e7a095)
 import { Service, type Context } from '@deepseek-ai/cordis'
 
+export interface VaultCallerContext {
+  readonly instanceId: string
+  readonly generation: number
+  readonly allowedCategories: readonly string[]
+}
+
 export interface VaultCatalogEntry {
-  category: string
-  slot: string
-  sensitivity: 'public' | 'ordinary' | 'restricted' | 'sensitive'
-  schemaRef: string
-  recordCount: number
-  // Deliberately omits record values (menu-only discovery)
+  readonly category: string
+  readonly slot: string
+  readonly sensitivity: 'public' | 'ordinary' | 'restricted' | 'sensitive'
+  readonly schemaRef: string
+  /** Omitted for ungranted sensitive categories to prevent existence/cardinality side-channels. */
+  readonly recordCount?: number
 }
 
 export interface VaultReadRequest {
-  instanceId: string
-  generation: number
-  category: string
-  slots?: string[]
-  purpose: string
+  readonly instanceId: string
+  readonly generation: number
+  readonly category: string
+  readonly slots?: readonly string[]
+  readonly purpose: string
   /** Strictly separates local reasoning read from third-party external transmission */
-  egressTarget: 'local_only' | { externalDomain: string }
-  singleUseGrantId?: string
+  readonly egressTarget: 'local_only' | { readonly externalDomain: string }
+  readonly singleUseGrantId?: string
 }
 
-export interface ComputePushdownRequest {
-  instanceId: string
-  generation: number
-  predicateId: 'geo.distance_bucket' | string
-  sensitiveRef: { category: string; slot: string }
-  candidateInputs: unknown[]
-  singleUseGrantId: string
+/** Closed registry of vetted local pushdown predicates (never open-ended `string`). */
+export interface PushdownPredicateMap {
+  'geo.distance_bucket': {
+    readonly input: { readonly candidateLat: number; readonly candidateLon: number; readonly maxKm: number }
+    readonly output: { readonly within_5km: boolean; readonly distance_bucket: '0-1km' | '1-2km' | '2-5km' | '>5km' }
+  }
+}
+
+export interface ComputePushdownRequest<K extends keyof PushdownPredicateMap> {
+  readonly instanceId: string
+  readonly generation: number
+  readonly predicateId: K
+  readonly sensitiveRef: { readonly category: string; readonly slot: string }
+  readonly input: PushdownPredicateMap[K]['input']
+  readonly singleUseGrantId: string
 }
 
 export abstract class VaultService extends Service {
-  static readonly name = 'vault'
-  abstract listCatalog(userId: string): Promise<VaultCatalogEntry[]>
+  static inject = ['vaultStore', 'vaultAbac']
+  constructor(ctx: Context) {
+    super(ctx, 'vault')
+  }
+  abstract listCatalog(userId: string, caller: VaultCallerContext): Promise<VaultCatalogEntry[]>
   abstract readAuthorized(userId: string, req: VaultReadRequest): Promise<PersonalRecord[]>
-  abstract evaluatePushdown<TResult>(userId: string, req: ComputePushdownRequest): Promise<TResult>
+  abstract evaluatePushdown<K extends keyof PushdownPredicateMap>(
+    userId: string,
+    req: ComputePushdownRequest<K>,
+  ): Promise<PushdownPredicateMap[K]['output']>
   abstract commitAtTeardown(
     controllerIdentity: LifecycleControllerToken,
     userId: string,
-    adjudicated: AdjudicatedBucketWrite[],
+    drainPlanId: string, // mandatory idempotency key for CLEANUP_PENDING retries
+    adjudicated: readonly AdjudicatedBucketWrite[],
   ): Promise<VaultCommitReceipt>
 }
 ```
 
 #### 4.5.4 Multi-Instance Concurrency, NIST ABAC, Anti-Aggregation & Compute Pushdown
 
-1. **Menu-Only Discovery:** Newly derived instances cannot scan the Vault; `dsh-tool-vault` exposes only `listCatalog()` (category schemas + sensitivity tags, zero values) so the agent requests explicit grants.
-2. **Concurrent Write Rules (Centralized in Vault Provider):**
+1. **Menu-Only Discovery (Zero Existence Leakage):** Newly derived instances cannot scan the Vault; `dsh-community-personal-tool-vault` exposes `listCatalog(userId, caller)` returning only category schemas and sensitivity tags (omitting `recordCount` on ungranted `sensitive` categories so cardinality cannot leak sensitive record existence).
+2. **Concurrent Write Rules (Centralized in `ctx.vaultStore`):**
    - **Reads:** MVCC version snapshots guarantee consistent views within a turn.
-   - **Set/Collection fields** (e.g., bookmarks, tags): Set-level CRDT merge allowed.
+   - **Set/Collection fields** (e.g., bookmarks, tags): Set-level merge allowed (deferring full distributed CRDT sync beyond v1).
    - **Scalar fields** (e.g., budget cap, address): **Silent Last-Writer-Wins (LWW) is strictly prohibited**; optimistic lock (`expectedVersion`) conflicts preserve full history and surface explicit user conflict resolution.
-   - **Facts & Sensitive records:** Append-only + tombstone deletion (preserving correction/erasure rights); any mutation of `sensitive` requires explicit user confirmation.
-3. **NIST SP 800-162 ABAC Strict Evaluation Order (`dsh-vault-abac`):**
-   - **(1) Identity & Liveness:** Verify `(userId, instanceId, generation)` against active registry and tombstone guard.
+   - **Facts & Sensitive records:** Append-only + tombstone deletion; any mutation of `sensitive` requires explicit user confirmation.
+3. **NIST SP 800-162 ABAC Strict Evaluation Order (`dsh-community-personal-vault-abac`):**
+   - **(1) Identity & Liveness:** Verify `(userId, instanceId, generation)` against persisted ledger and tombstone guard.
    - **(2) Explicit Deny First:** Honor denylists and recent user revocations.
-   - **(3) Single & Query-Set Sensitivity (Anti-Aggregation):** Evaluate both individual fields and sliding-window query patterns—e.g., repeated seemingly benign distance queries can triangulate a user's exact home/office coordinates. Triggering aggregation thresholds forces single-use confirmation or rate-limits/blocks the sequence.
-   - **(4) Atomic Single-Use Sensitive Grant:** Bound strictly to `(instanceId, recordId, fields, action, recipient, requestId, shortTtl)` via `dsh-user-approval`; marked consumed atomically on first execution (zero replay). **`local_only` read and `externalDomain` transmission are strictly separate permissions.**
-   - **(5) Sensitive Compute Pushdown + Coarse-Grained Signal Return:** Instead of loading exact work coordinates into the LLM context to filter 12 apartments, `dsh-vault-compute-pushdown` evaluates the predicate inside the trusted local Vault service and returns coarse-grained sufficient signals only (`{ within_5km: true, distance_bucket: "1-2km", commute_tier: "short" }`)—preventing exact meter-level outputs (`1243.7m`) from enabling coordinate reconstruction.
+   - **(3) Single & Per-User Cumulative Query-Set Sensitivity (Anti-Aggregation):** Evaluate sliding-window query patterns **accumulated per `userId` across all concurrent instances**—preventing multi-instance triangulation of a user's exact home/office coordinates. Triggering thresholds blocks or requires escalated confirmation.
+   - **(4) Atomic Single-Use Sensitive Grant:** Bound strictly to `(userId, instanceId, generation, predicateId, requestDigest, recipient, expiresAt)` via `ctx.approval` (in-turn) or `ctx.consentReceipts` (out-of-band); marked consumed synchronously before any async I/O so concurrent races admit strictly 1 caller (verified in [`spike/tests/spike.test.ts`](../../spike/tests/spike.test.ts)). **`local_only` read and `externalDomain` transmission are strictly separate permissions.**
+   - **(5) Closed Sensitive Compute Pushdown + Coarse-Grained Signal Return:** Only vetted predicates in `PushdownPredicateMap` execute inside the trusted local Vault service, returning coarse-grained sufficient signals only (`{ within_5km: true, distance_bucket: "1-2km" }`)—preventing meter-level coordinate reconstruction.
 
 ---
 
@@ -763,10 +787,10 @@ export abstract class VaultService extends Service {
 
 #### 4.6.1 Authoritative `TaskState` & Constrained Provenance Panels
 
-- **Zero Split-Brain (`dsh-task-state`):** Both chat turns and temporary UI panels (`client-ui-cordis`) read from and issue idempotent commands (`commandId`, `expectedRevision`) to one authoritative `TaskState` folded via `session-projection` (Seam 4). Commits broadcast AG-UI-compatible `STATE_SNAPSHOT` and RFC 6902 `STATE_DELTA` events.
-- **Constrained GenUI (`dsh-ui-surface-a2ui`):** Rather than asking LLMs to emit arbitrary unverified HTML (avoiding *Against Generative UI* pitfalls), panels compose pre-vetted native React components (A2UI) or sandboxed `iframe` JSON-RPC widgets (MCP Apps, SEP-1865). The platform UI layer **forcibly renders provenance badges** (`source_name`, `collected_at`, `coverage_note`, pagination completeness, `missing_fields`) on every external aggregation card.
+- **Zero Split-Brain (`dsh-community-personal-task-state`):** Both chat turns and temporary UI panels (`@deepseek-ai/dsh-client-ui-cordis` over `@deepseek-ai/dsh-api-gateway`) read from and issue idempotent commands (`instanceId`, `generation`, `commandId`, `expectedRevision`) to one authoritative `TaskState` folded via `ctx.sessionProjections`. Commits return `committed | duplicate | version_conflict | revoked` and broadcast AG-UI-compatible `STATE_SNAPSHOT` / RFC 6902 `STATE_DELTA` events; clients resynchronize from `snapshot` on revision gaps.
+- **Constrained GenUI (`dsh-community-personal-ui-a2ui`):** Rather than asking LLMs to emit arbitrary unverified HTML (avoiding *Against Generative UI* pitfalls), panels compose pre-vetted native React components (A2UI) or sandboxed `iframe` JSON-RPC widgets (MCP Apps, SEP-1865). The platform UI layer **forcibly renders provenance badges** (`source_name`, `collected_at`, `coverage_note`, pagination completeness, `missing_fields`) on every external aggregation card.
 
-#### 4.6.2 Trust Control Plane Dashboard (`dsh-trust-dashboard`)
+#### 4.6.2 Trust Control Plane Dashboard (`dsh-community-personal-trust-dashboard`)
 
 The Dashboard is a core safety valve—not a developer log console—answering four user questions in one glance:
 1. **Who is alive right now?** Active instance table (Housing A, Reimbursement B, status, live token/cost usage).
@@ -776,18 +800,18 @@ The Dashboard is a core safety valve—not a developer log console—answering f
 
 #### 4.6.3 Three-Bucket Teardown Ritual & Five-Phase Finalizer Sequence
 
-In `TEARDOWN_PREVIEW`—the single moment when user attention is naturally present and low-friction—`dsh-teardown-ritual` presents a **Drain Report** supporting bucket-level batch actions plus per-item overrides:
+In `TEARDOWN_PREVIEW`—the single moment when user attention is naturally present and low-friction—`dsh-community-personal-teardown-ritual` presents a **Drain Report** supporting bucket-level batch actions plus per-item overrides:
 
 - **Bucket 1 · User Explicit Facts** *(12 bookmarked listings, 3 viewing notes)*: **Retain in Vault** by default (sensitive items still individually confirmed).
 - **Bucket 2 · AI-Inferred Preferences** *("inferred preference for quiet south-facing units")*: **Not promoted by default**; user explicitly selects *Promote to `user_fact` / Discard / Keep pending*.
 - **Bucket 3 · Ephemeral Runtime Cache** *(search cache, temp files, session scratch, temp panel)*: **Purge** by default; user may selectively promote individual items.
 
-Upon user confirmation, `dsh-teardown-finalizer` drives Seam 2's five phases under Kubernetes-Finalizer-style reconciliation:
-1. **`REVOKING`:** CAS `bumpGeneration()`, reject new commands, revoke all Leases & pending approvals, cancel all instance `dsh-schedule` entries.
-2. **`DRAINING`:** Propagate cancellation tokens to in-flight tool/MCP calls; force-terminate sandbox after timeout; reconcile committed external state.
-3. **`CLEANING`:** The **Lifecycle Controller (using its own restricted controller identity—never re-granting access to the revoked instance)** writes adjudicated Bucket 1/2 records to `ctx.vault`, then purges temp volumes, instance caches, and instance-scoped vector indices.
-4. **Runtime Release:** Close `dsh-mcp-client` connections, attempt best-effort OAuth/session revocation, destroy container/microVM, unmount temporary panel, invoke Cordis scope unwinding.
-5. **`VERIFYING → DESTROYED`:** Every registered finalizer verifies `running_procs = 0`, `active_leases = 0`, `scheduled_jobs = 0`, `active_subscriptions = 0`, `temp_storage = 0`, `sibling_impact = 0`. Only when all pass does the controller atomically seal the immutable `DESTROYED` tombstone. Unconfirmed third-party revocations remain honestly visible in `CLEANUP_PENDING` for `dsh-reconciler` retry or explicit disclosure.
+Upon user confirmation (issuing a verified out-of-band consent receipt via `ctx.consentReceipts`—independent of turn-bound `ctx.approval.request()`), `dsh-community-personal-teardown-finalizer` persists a durable `PersistedTeardownPlan` (`drainPlanId`, per-item cleanup states, retry counter, Vault receipt) to disk so crashes never lose teardown state, and drives five phases:
+1. **`REVOKING`:** Persist plan, execute CAS `bumpGeneration({ instanceId, expectedGeneration, operationId })`, reject new commands, revoke Leases, and cancel all instance `@deepseek-ai/dsh-schedule` entries.
+2. **`DRAINING`:** Propagate cancellation tokens to in-flight tool/MCP calls and invoke `handle.dispose()` (activating Seam 2's generic awaited disposal hook if installed).
+3. **`CLEANING`:** The **Lifecycle Controller (using its own restricted controller identity—never re-granting access to the revoked instance)** writes adjudicated Bucket 1/2 records to `ctx.vault.commitAtTeardown(..., drainPlanId, ...)` **idempotently**, then purges temp volumes, `TaskState`, and instance-scoped indices.
+4. **Runtime Release:** Close `@deepseek-ai/dsh-mcp-client` connections, attempt best-effort OAuth/session revocation, destroy container/microVM, and unmount temporary panels over `dsh-api-gateway`.
+5. **`VERIFYING → DESTROYED`:** Verify `running_procs = 0`, `active_leases = 0`, `scheduled_jobs = 0`, `temp_storage = 0`, `sibling_impact = 0`. Only when all pass does the controller atomically seal the immutable `DESTROYED` tombstone. If any check fails or the host crashes mid-teardown, the persisted plan transitions to `CLEANUP_PENDING` for `dsh-community-personal-reconciler` retry without duplicating Vault writes.
 
 **Honest Three-Tier Deletion Disclosure:**
 1. *Guaranteed Zeroed (Platform-Controlled):* local fibers/processes, sandbox volumes, session scratch, `dsh-schedule` jobs, platform Leases, instance indices.
@@ -802,13 +826,13 @@ Upon user confirmation, `dsh-teardown-finalizer` drives Seam 2's five phases und
 
 | Capability Area | Tier | Assessment within DeepSeek Harness |
 |---|---|---|
-| Base profile + multi-instance derivation + Cordis DI scoping | **A** | Ready today (`dsh-agent` + `dsh-scope` + Seam 1) |
-| Registry-backed MCP/Skills + `CapabilityContract` overlay | **A** | Ready today (`dsh-mcp-client` + `dsh-skill` + metadata plugin) |
+| Base profile + pre-publication multi-instance derivation + Cordis DI scoping | **A** | Ready today via `AgentSetup` + `dsh-scope` (Seam 1 adds optional admission guard / multi-factory) |
+| Registry-backed MCP/Skills + `CapabilityContract` overlay | **A** | Ready today (`@deepseek-ai/dsh-mcp-client` + `@deepseek-ai/dsh-skill` + community metadata plugin) |
 | Long-lived Vault storage + MVCC + tombstones + audit | **A** | Mature on SQLite / PostgreSQL + pgvector |
-| Multi-instance isolation + CAS `generation` Lease PEP | **A / B** | `dsh-tools` interceptor + Docker/microVM sandbox; requires strict anti-TOCTOU integration tests |
-| Deterministic Change Classifier + authoritative `TaskState` sync | **B** | Clean over `session-projection` (Seam 4) + `client-ui-cordis` |
-| Tiered ABAC + atomic single-use grants + anti-aggregation + pushdown | **B** | ABAC/atomic grants straightforward via `dsh-user-approval`; aggregation thresholds require domain tuning |
-| 3-Bucket Teardown Ritual + 5-Phase Finalizer zero-residue check | **B** | Solid engineering pattern via Seam 2 + `dsh-reconciler` |
+| Multi-instance isolation + CAS `generation` Lease PEP | **A / B** | `tools/pre-execute` interceptor + Docker/microVM sandbox; requires strict anti-TOCTOU integration tests |
+| Deterministic Change Classifier + authoritative `TaskState` sync | **B** | Clean over `ctx.sessionProjections` + `@deepseek-ai/dsh-api-gateway` + `@deepseek-ai/dsh-client-ui-cordis` |
+| Tiered ABAC + atomic single-use grants + anti-aggregation + pushdown | **B** | Turn-bound `ctx.approval` + out-of-band `ctx.consentReceipts`; aggregation thresholds require domain tuning |
+| 3-Bucket Teardown Ritual + persisted 5-Phase Finalizer zero-residue check | **B** | Solid engineering pattern via persisted ledger + optional Seam 2 + `dsh-community-personal-reconciler` |
 | Cross-capability semantic matching & L2/L3 constrained synthesis | **B / C** | Reliable for L0–L2 (scoring rules, CSV cleaning, A2UI panels); complex L3 verification remains costly |
 | Cross-task long-term schema evolution | **B / C** | Flat named slots reduce friction, though expiry/re-confirmation UX needs longitudinal study |
 | Auto-generating arbitrary proprietary commercial connectors / full-web VR / universal 3rd-party erasure | **D** | Hard legal/ecosystem/external boundary; handle via authorized connectors & transparent degradation |
@@ -822,11 +846,12 @@ Before requesting broad upstream changes, validation proceeds in measurable stag
 
 | Stage | Target Scope | Concrete Deliverables |
 |---|---|---|
-| **Stage 0 (Out-of-Tree PoC)** | Validate against unmodified `deepseek-ai/deepseek-harness` via `cordis.patch.yml` | Minimal `dsh-vault-sqlite`, `dsh-lease-pep`, `dsh-teardown-ritual`, and `dsh-trust-dashboard` proving exact friction points motivating Seams 1–4 |
+| **Stage 0a (Executable Spike — Done)** | Local zero-dependency TypeScript contract validation against `9e7a095` seams ([`spike/`](../../spike/README.md)) | 12 passing `node --test` + strict `tsc --noEmit` scenarios proving pre-publication `AgentSetup` isolation, mandatory `leaseGeneration`, anti-TOCTOU pre-dispatch cancellation, concurrent single-use Vault pushdown, non-interfering schema-backed catalog privacy, delimiter-safe cross-user idempotency, irreversible `DESTROYED`, concurrent & re-entrant single-flight reconciliation, async pre-publish anti-resurrection guards, cross-restart persisted Vault/Ledger & verified external resource reclaim, and `- insert:` `cordis.patch.yml` format |
+| **Stage 0b (Unmodified DSH Integration)** | Wire the Stage-0a spike into a pinned `deepseek-harness@9e7a095` checkout using existing APIs (`AgentSetup`, `dsh-scope`, `tools/pre-execute`, `sessionProjections`) — **requiring zero core seam changes first** | Measure exact friction in a live DSH process to validate whether Seam 1 (admission guard) and Seam 2 (awaited disposal hook) warrant standalone upstream PRs |
 | **Stage A (Dual-Instance Closed Loop)** | Validate **H1 + H2 + H3 + Isolation** simultaneously | Concurrent Housing + Reimbursement instances on controlled datasets + Trust Dashboard + bidirectional `TaskState` panel + real 5-phase teardown + tombstone verification |
 | **Stage B (Real External World)** | Validate imperfect APIs, schedules & live revocation | 1 real map/geo API + 1 user-imported CSV / public MCP + 1 bound `dsh-schedule` job; test missing fields, rate limits, transparent degradation, and live CAS revocation |
 | **Stage C (Constrained L2/L3 Synthesis)** | Validate gap-driven safe synthesis via `cordis-host-runner` | Restricted strictly to 4 classes: custom scoring expressions, imported data normalization, comparison chart specs, local sandboxed compute over authorized data |
-| **Stage D (Long-Running & Chaos Reliability)** | Multi-week schedules, crash recovery & longitudinal data hygiene | Crash-injected `dsh-reconciler` recovery, `review_after` stale-fact re-confirmation, external residue visibility |
+| **Stage D (Long-Running & Chaos Reliability)** | Multi-week schedules, crash recovery & longitudinal data hygiene | Crash-injected `dsh-community-personal-reconciler` recovery, `review_after` stale-fact re-confirmation, external residue visibility |
 
 ### 5.3 Quantitative Engineering Acceptance Gates
 
@@ -837,7 +862,7 @@ Before requesting broad upstream changes, validation proceeds in measurable stag
 | Unauthorized cross-instance read / privilege escalation / sensitive single-use replay (test suite) | **0** *(regression gate, not formal proof)* |
 | Chat ↔ temporary panel final `TaskState` consistency | **100%** |
 | Platform-controlled local residue after `DESTROYED` & impact on sibling concurrent instances | **Residue 0 / Sibling Impact 0** |
-| Revocation latency (user click → PEP gateway hard block) | **P95 ≤ 2 seconds** |
+| Revocation latency (user click → PEP gateway hard block) | **Design target: P95 ≤ 2 seconds** *(unbenchmarked; to be measured in Stage A/B)* |
 
 ### 5.4 Recommended Chaos & Benchmark Evaluation Suite
 
@@ -853,13 +878,13 @@ Because `deepseek-harness` is TypeScript/Node.js-native, Stage 0–A should avoi
 
 | Module | Pragmatic v1 Implementation in DSH | Scale-Up Evolution Path |
 |---|---|---|
-| Control Plane & DI Kernel | TypeScript / `@deepseek-ai/cordis` + Seams 1–4 in `packages/core/*` | Distributed multi-host control plane |
-| Capabilities & Skills | `@deepseek-ai/dsh-mcp-client` + `@deepseek-ai/dsh-skill` + `dsh-capability-contract` | Official MCP Registry / OCI-signed contract bundles |
-| Dual-Surface UI & State | `packages/client` + `client-ui-cordis` + React A2UI catalog + `session-projection` (AG-UI deltas) | Cross-client web/desktop/mobile constrained renderers |
-| Sovereign Data Vault | SQLite (`better-sqlite3` / `dsh-vault-sqlite`, zero-setup local-first) | PostgreSQL + `pgvector` / Solid-compatible export |
-| Leases & Credential Broker | In-process/gateway CAS Lease table (`generation`) + OS keychain / encrypted broker store | HashiCorp Vault / OIDC DPoP |
-| Sandbox & Schedules | `@deepseek-ai/dsh-sandbox-policy` + Docker (default-deny egress) + `dsh-schedule-guard` | Firecracker microVM provider + Temporal durable workflows |
+| Control Plane & DI Kernel | TypeScript / `@deepseek-ai/cordis` + existing `AgentSetup` (+ optional Seams 1–2 where needed) | Distributed multi-host control plane |
+| Capabilities & Skills | `@deepseek-ai/dsh-mcp-client` + `@deepseek-ai/dsh-skill` + `dsh-community-personal-capability-contract` | Official MCP Registry / OCI-signed contract bundles |
+| Dual-Surface UI & State | `@deepseek-ai/dsh-client-ui-cordis` + `@deepseek-ai/dsh-api-gateway` + React A2UI catalog + `ctx.sessionProjections` | Cross-client web/desktop/mobile constrained renderers |
+| Sovereign Data Vault | SQLite (`dsh-community-personal-vault-sqlite`, zero-setup local-first) | PostgreSQL + `pgvector` / Solid-compatible export |
+| Leases & Credential Broker | Persisted CAS Lease table (`generation`) + OS keychain / encrypted broker store | HashiCorp Vault / OIDC DPoP |
+| Sandbox & Schedules | `@deepseek-ai/dsh-sandbox-policy` + Docker (default-deny egress) + `@deepseek-ai/dsh-schedule` + `dsh-community-personal-schedule-guard` | Firecracker microVM provider + Temporal durable workflows |
 
 ---
 
-> **Closing Note:** DeepSeek Harness has already shown that *"Everything is a Plugin"* makes agent runtimes clean, inspectable, and composable. Layering four tiny lifecycle/policy seams and `@deepseek-ai/dsh-personal-bundle` on top turns that exact same Cordis superpower into something deeply human: **software capabilities you plug in like utilities and unplug with verified zero residue—while your personal data stays permanently, transparently yours.**
+> **Closing Note:** DeepSeek Harness has already shown that *"Everything is a Plugin"* makes agent runtimes clean, inspectable, and composable. Layering narrow, domain-agnostic lifecycle hooks where live integration proves them necessary—and incubating `dsh-personal-bundle` cleanly out-of-tree—turns that exact same Cordis superpower into something deeply human: **software capabilities you plug in like utilities and unplug with verified zero residue—while your personal data stays permanently, transparently yours.**
