@@ -1,6 +1,6 @@
 # Revocable On-Demand Personal Agent Platform & DeepSeek Harness RFC
 
-[![Spike CI](https://github.com/ghoulllzZ/revocable-personal-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/ghoulllzZ/revocable-personal-agent/actions/workflows/ci.yml)
+[![CI](https://github.com/ghoulllzZ/revocable-personal-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/ghoulllzZ/revocable-personal-agent/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Status: Stage-0b Live on DSH 0.4.0-rc.1](https://img.shields.io/badge/Status-Stage--0b_Live_on_DSH_0.4.0--rc.1-brightgreen.svg)](#1-stage-0b-live-out-of-tree-integration-on-real-deepseek-harness-integrationdsh-stage0b)
 
