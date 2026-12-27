@@ -1,5 +1,10 @@
 # RFC: Revocable On-Demand Personal Agent Architecture on DeepSeek Harness (`dsh-personal-bundle`)
 
+> [!NOTE]
+> This background design was written against `9e7a095`. Stage-0b is complete on unmodified `deepseek-harness@a27af8b2` (`0.4.0-rc.1`), with 7 passing Vitest tests.
+> See the [English pitch](./01-pitch-en.md), [Chinese pitch](./01-pitch-zh.md) and [out-of-tree integration](../../integration/dsh-stage0b/README.md) for current findings.
+> Where the two baselines differ, use `a27af8b2`. It provides `WorkspaceRegistry.deleteSession()` and removes `createFromData(..., { mode: 'restore' })`.
+
 > - **Status:** Draft Architecture Proposal / Community RFC (paired with executable [`spike/`](../../spike/README.md))
 > - **Date:** 2026-12-23
 > - **Verified Upstream Baseline:** [`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b)
@@ -847,7 +852,7 @@ Before requesting broad upstream changes, validation proceeds in measurable stag
 | Stage | Target Scope | Concrete Deliverables |
 |---|---|---|
 | **Stage 0a (Executable Spike — Done)** | Local zero-dependency TypeScript contract validation against `9e7a095` seams ([`spike/`](../../spike/README.md)) | 12 passing `node --test` + strict `tsc --noEmit` scenarios proving pre-publication `AgentSetup` isolation, mandatory `leaseGeneration`, anti-TOCTOU pre-dispatch cancellation, concurrent single-use Vault pushdown, non-interfering schema-backed catalog privacy, delimiter-safe cross-user idempotency, irreversible `DESTROYED`, concurrent & re-entrant single-flight reconciliation, async pre-publish anti-resurrection guards, cross-restart persisted Vault/Ledger & verified external resource reclaim, and `- insert:` `cordis.patch.yml` format |
-| **Stage 0b (Unmodified DSH Integration)** | Wire the Stage-0a spike into a pinned `deepseek-harness@9e7a095` checkout using existing APIs (`AgentSetup`, `dsh-scope`, `tools/pre-execute`, `sessionProjections`) — **requiring zero core seam changes first** | Measure exact friction in a live DSH process to validate whether Seam 1 (admission guard) and Seam 2 (awaited disposal hook) warrant standalone upstream PRs |
+| **Stage 0b (Unmodified DSH Integration)** | [**Done**](../../integration/dsh-stage0b/README.md) on `deepseek-harness@a27af8b2` using existing APIs, with no core changes | Reproduced the admission guard and awaited disposal gaps (Seams 1 and 2) for consideration as standalone upstream PRs |
 | **Stage A (Dual-Instance Closed Loop)** | Validate **H1 + H2 + H3 + Isolation** simultaneously | Concurrent Housing + Reimbursement instances on controlled datasets + Trust Dashboard + bidirectional `TaskState` panel + real 5-phase teardown + tombstone verification |
 | **Stage B (Real External World)** | Validate imperfect APIs, schedules & live revocation | 1 real map/geo API + 1 user-imported CSV / public MCP + 1 bound `dsh-schedule` job; test missing fields, rate limits, transparent degradation, and live CAS revocation |
 | **Stage C (Constrained L2/L3 Synthesis)** | Validate gap-driven safe synthesis via `cordis-host-runner` | Restricted strictly to 4 classes: custom scoring expressions, imported data normalization, comparison chart specs, local sandboxed compute over authorized data |

@@ -1,5 +1,10 @@
 # 技术 RFC：基于 DeepSeek Harness 的可撤销按需个人 Agent 架构与插件体系详细设计（`dsh-personal-bundle`）
 
+> [!NOTE]
+> 本文是基于 `9e7a095` 撰写的背景架构设计。Stage-0b 已在未修改的 `deepseek-harness@a27af8b2`（`0.4.0-rc.1`）上完成，7 项 Vitest 测试全部通过。
+> 最新实测结论见[中文提案](./01-pitch-zh.md)、[英文提案](./01-pitch-en.md)和[外置插件集成测试](../../integration/dsh-stage0b/README.md)。
+> 两版有出入时以 `a27af8b2` 为准。该版本已提供 `WorkspaceRegistry.deleteSession()`，并移除了 `createFromData(..., { mode: 'restore' })`。
+
 > - **文档状态**：架构提案草案 / 社区 RFC（配套可执行 [`spike/`](../../spike/README.md)）
 > - **日期**：2026 年 12 月 23 日
 > - **已核验上游基线**：[`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b)
@@ -841,7 +846,7 @@ Dashboard 不是给开发者看的日志后台，而是用户敢把个人事务�
 | 阶段 | 验证目标 | 具体交付范围 |
 |---|---|---|
 | **Stage 0a（本地可执行 Spike · 已完成）** | 对照 `9e7a095` 契约的零依赖 TypeScript 本地模拟验证（[`spike/`](../../spike/README.md)） | 12 项 `node --test` + 严格 `tsc --noEmit` 用例通过，覆盖发布前 `AgentSetup` 隔离、强制 `leaseGeneration`、派发前防 TOCTOU 取消、单次敏感授权并发竞态、无干扰 Schema 目录防侧信道、抗分隔符碰撞跨用户幂等、终态 `DESTROYED` 不可逆、并发与同步重入单飞协调、异步发布前防复活守卫、跨重启外部资源回执核验回收与 `- insert:` `cordis.patch.yml` 格式校验 |
-| **Stage 0b（未修改 DSH 实机接入）** | 将 Stage 0a 原型接入固定版本的 `deepseek-harness@9e7a095`（仅用现有 `AgentSetup`/`dsh-scope`/`tools/pre-execute`/`sessionProjections`，**不以改动内核为前提**） | 采集真实集成摩擦，以实测代码驱动缝隙 1（准入守卫）与缝隙 2（可等待销毁钩子）的最小独立 PR |
+| **Stage 0b（未修改 DSH 实机接入）** | [**已完成（Done）**](../../integration/dsh-stage0b/README.md)。已使用现有 API 接入 `deepseek-harness@a27af8b2`，无需改动内核 | 已实机复现缝隙 1（准入守卫）与缝隙 2（可等待销毁钩子），供评估是否分别向上游提交独立 PR |
 | **Stage A（最小双分身闭环）** | 同步验证 **H1 + H2 + H3 + 多实例隔离** | 受控数据下双实例并行（找房 + 报销）+ 完整 Trust Dashboard + 双向 `TaskState` 面板 + 真实五阶段销毁与墓碑核验 |
 | **Stage B（真实外部世界接入）** | 验证外部不完美性、定时承诺与实时撤权 | 接入 1 个真实地图/地理 API + 1 个用户导入 CSV / 公开 MCP + 1 个绑定 `dsh-schedule` 任务，实测缺字段、限流、透明降级与 CAS 撤权 |
 | **Stage C（L2/L3 受限生成）** | 验证基于 `cordis-host-runner` 的受限缺口补齐 | 严格限定 4 类生成：自定义打分规则、导入数据清洗、对比图表规格、已授权数据上的沙箱局部计算 |
