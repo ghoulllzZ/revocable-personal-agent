@@ -2,21 +2,31 @@
 
 [![Spike CI](https://github.com/ghoulllzZ/revocable-personal-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/ghoulllzZ/revocable-personal-agent/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Status: Draft RFC + Stage-0a Simulation](https://img.shields.io/badge/Status-Draft_RFC_%2B_Stage--0a_Simulation-blue.svg)](#1-stage-0a-contract-level-simulation-spike)
+[![Status: Stage-0b Live on DSH 0.4.0-rc.1](https://img.shields.io/badge/Status-Stage--0b_Live_on_DSH_0.4.0--rc.1-brightgreen.svg)](#1-stage-0b-live-out-of-tree-integration-on-real-deepseek-harness-integrationdsh-stage0b)
 
-> **Disposable, mutually isolated personal agent instances × long-lived user-sovereign data × verifiable three-bucket teardown — explored as minimal generic core seams + out-of-tree community Cordis plugins (`dsh-personal-bundle`) targeting [`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b).**
+> **Disposable, mutually isolated personal agent instances × long-lived user-sovereign data × verifiable three-bucket teardown — explored as an out-of-tree Cordis plugin (`dsh-community-personal-*`) targeting [`deepseek-ai/deepseek-harness`](https://github.com/deepseek-ai/deepseek-harness) (live-tested on `0.4.0-rc.1` @ `a27af8b2`).**
 
-> **For English / international maintainers:** Start directly with [`spike/`](./spike/README.md) and [`docs/deepseek-harness-proposal/`](./docs/deepseek-harness-proposal/README.md) (English-first & bilingual). The foundational research notes under `docs/01–03` are written in Chinese.
+> **For English / international maintainers:** Start with [`integration/dsh-stage0b/`](./integration/dsh-stage0b/README.md) (live tests on unmodified `deepseek-harness@a27af8b2`) and [`docs/deepseek-harness-proposal/01-pitch-en.md`](./docs/deepseek-harness-proposal/01-pitch-en.md) (short Discussion focusing strictly on 2 generic `dsh-agent` seams). The foundational research notes under `docs/01–03` are written in Chinese.
 
 ---
 
 ## Quick Navigation / 快速导航
 
-### 1. Stage-0a Contract-Level Simulation (`spike/`)
+### 1. Stage-0b: Live Out-of-Tree Integration on Real DeepSeek Harness (`integration/dsh-stage0b/`)
 
-> **Integration status:** Stage-0a (zero-dependency local contract-level simulation) is complete (`12` passing tests + strict `tsc --noEmit`). **Stage-0b (live out-of-tree plugin integration against a real DeepSeek Harness checkout) is in progress.**
+> **Live integration status:** **7 passing Vitest integration tests** executed directly against an unmodified checkout of [`deepseek-ai/deepseek-harness@a27af8b2`](https://github.com/deepseek-ai/deepseek-harness/commit/a27af8b2) (`0.4.0-rc.1`)—mounting real `@deepseek-ai/cordis`, `@deepseek-ai/dsh-agent`, `@deepseek-ai/dsh-agent-loop`, `@deepseek-ai/dsh-tools`, `@deepseek-ai/dsh-session-persistence-jsonl`, and `@deepseek-ai/dsh-workspace`:
 
-A zero-runtime-dependency TypeScript contract-level simulation modeled against `deepseek-ai/deepseek-harness@9e7a095` interfaces (`AgentSetup`, `tools/pre-execute`, turn-bound `ctx.approval`, `- insert:` `cordis.patch.yml`), locally exercising dual-instance isolation, CAS `generation` revocation, concurrent single-use Vault pushdown, crash-recoverable `CLEANUP_PENDING` reconciliation, anti-resurrection tombstones, and optimistic-locked `TaskState` conflicts:
+- **Works out-of-tree today (5 passing tests):** Pre-publication `AgentSetup` dual-instance isolation (`tools.restrict`), instance-local scoped tool privacy, fine-grained CAS `revokeTool` & `emergencyFreeze` on real `tools/pre-execute` + `tools/execute` (including mid-flight anti-TOCTOU cancellation), and awaited async cleanup + cross-restart tombstone sealing via `0.4.0-rc.1`'s `WorkspaceRegistry.deleteSession()` (`workspace/session-stop` / `workspace/session-deleted`).
+- **Empirically reproduced upstream core frictions (2 passing repro tests):** ① unmodified `ctx.agents.resume()` revives a tombstoned session when storage retains the JSONL log; ② direct `AgentHandle.dispose()` resolves before async `agent/disposed` cleanup settles.
+
+```powershell
+# Run against a local deepseek-harness@a27af8b2 checkout (see integration/dsh-stage0b/README.md):
+$env:DSH_CHECKOUT="<path-to-deepseek-harness>"; node integration/dsh-stage0b/run-against-dsh.mjs
+```
+
+### 2. Stage-0a: Zero-Dependency Local Contract-Level Simulation (`spike/`)
+
+> **Simulation scope:** Runs locally with zero DSH checkout required (`12` passing `node --test` scenarios + strict `tsc --noEmit`), exercising the extended domain contracts (Vault catalog non-interference, single-use geo pushdown, delimiter-safe idempotency, concurrent/re-entrant single-flight reconciliation, optimistic-locked `TaskState`) modeled against `9e7a095` interfaces:
 
 ```bash
 cd spike
@@ -26,15 +36,15 @@ npm install && npm run typecheck  # Strict tsc --noEmit verification
 
 See [`spike/README.md`](./spike/README.md) and [`spike/cordis.patch.example.yml`](./spike/cordis.patch.example.yml).
 
-### 2. DeepSeek Harness Proposal & Technical RFC (`docs/deepseek-harness-proposal/`)
+### 3. DeepSeek Harness Proposal & Technical RFC (`docs/deepseek-harness-proposal/`)
 
 | Document | Description | English | 中文 |
 |---|---|---|---|
-| **Proposal Hub** | Overview, upstream `9e7a095` alignment, and submission guide | [README.md](./docs/deepseek-harness-proposal/README.md) | [README.md](./docs/deepseek-harness-proposal/README.md) |
-| **Concise Pitch (~2 min)** | Draft GitHub Discussion opener (with permanent absolute URLs): source-checked `9e7a095` runtime friction, Stage-0a simulation link, dual-instance walkthrough, minimal generic core asks (starting with `#7245` + async `dispose()` hooks), and 3 focused maintainer questions | [01-pitch-en.md](./docs/deepseek-harness-proposal/01-pitch-en.md) | [01-pitch-zh.md](./docs/deepseek-harness-proposal/01-pitch-zh.md) |
-| **Detailed Technical RFC** | Full engineering specification modeled against `deepseek-ai/deepseek-harness@9e7a095` source (`AgentRegistry` / `AgentSetup`, `tools/pre-execute`, `ctx.approval`, `ctx.sessions`, `ctx.sessionProjections`, `@deepseek-ai/dsh-api-gateway`, `- insert:` `cordis.patch.yml`): minimal generic seams, 5 composable community plugin domains, crash-recoverable state machine, hardened Vault/ABAC/pushdown, and phased validation gates | [02-rfc-architecture-en.md](./docs/deepseek-harness-proposal/02-rfc-architecture-en.md) | [02-rfc-architecture-zh.md](./docs/deepseek-harness-proposal/02-rfc-architecture-zh.md) |
+| **Proposal Hub** | Overview, `0.4.0-rc.1` live findings vs `9e7a095` RFC baseline, and submission guide | [README.md](./docs/deepseek-harness-proposal/README.md) | [README.md](./docs/deepseek-harness-proposal/README.md) |
+| **Short Discussion Opener (~2 min)** | Focused GitHub Discussion post anchored on live `0.4.0-rc.1` (`a27af8b2`) findings: what works out-of-tree (including `WorkspaceRegistry.deleteSession()`), 2 empirically reproduced `dsh-agent` frictions, and 2 narrow maintainer questions | [01-pitch-en.md](./docs/deepseek-harness-proposal/01-pitch-en.md) | [01-pitch-zh.md](./docs/deepseek-harness-proposal/01-pitch-zh.md) |
+| **Full Background Technical RFC** | Full architecture specification originally modeled against `9e7a095`: domain-agnostic core seams, 5 composable community plugin domains, crash-recoverable state machine, hardened Vault/ABAC/pushdown, and phased validation gates | [02-rfc-architecture-en.md](./docs/deepseek-harness-proposal/02-rfc-architecture-en.md) | [02-rfc-architecture-zh.md](./docs/deepseek-harness-proposal/02-rfc-architecture-zh.md) |
 
-### 3. Foundational Research & Prior-Art Notes (`docs/`, Chinese)
+### 4. Foundational Research & Prior-Art Notes (`docs/`, Chinese)
 
 | Document | Scope |
 |---|---|

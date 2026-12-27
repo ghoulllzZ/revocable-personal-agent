@@ -2,7 +2,7 @@
 
 This directory contains a **zero-runtime-dependency local contract-level simulation** modeled against the TypeScript interfaces of [`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b).
 
-> **Integration status:** Stage-0a exercises the domain invariants locally against TypeScript contract models of `9e7a095` (`AgentSetup`, `tools/pre-execute`, `PreToolDecision.kind`, turn-bound `ctx.approval.request()`); it does **not** run inside a real DeepSeek Harness runtime yet. **Stage-0b (live out-of-tree plugin integration against a real `deepseek-harness` checkout) is in progress.**
+> **Integration status:** Stage-0a exercises the extended domain invariants locally against TypeScript contract models of `9e7a095` (`AgentSetup`, `tools/pre-execute`, `PreToolDecision.kind`, turn-bound `ctx.approval.request()`). For the **live out-of-tree Cordis plugin running against unmodified `deepseek-harness@a27af8b2` (`0.4.0-rc.1`)**, see [`../integration/dsh-stage0b/`](../integration/dsh-stage0b/README.md).
 
 Its goal is local contract-level verification before wiring live DSH integration or requesting any upstream core changes:
 
