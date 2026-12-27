@@ -1,7 +1,7 @@
 # RFC: Revocable On-Demand Personal Agent Architecture on DeepSeek Harness (`dsh-personal-bundle`)
 
 > [!NOTE]
-> This background design was written against `9e7a095`. Stage-0b is complete on unmodified `deepseek-harness@a27af8b2` (`0.4.0-rc.1`), with 7 passing Vitest tests.
+> This background design was written against `9e7a095`. Stage-0b is complete on unmodified `deepseek-harness@a27af8b2` (`0.4.0-rc.1`), with 10 passing Vitest tests (7 core integration + 3 hardening).
 > See the [English pitch](./01-pitch-en.md), [Chinese pitch](./01-pitch-zh.md) and [out-of-tree integration](../../integration/dsh-stage0b/README.md) for current findings.
 > Where the two baselines differ, use `a27af8b2`. It provides `WorkspaceRegistry.deleteSession()` and removes `createFromData(..., { mode: 'restore' })`.
 

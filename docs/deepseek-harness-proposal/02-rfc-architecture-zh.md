@@ -1,7 +1,7 @@
 # 技术 RFC：基于 DeepSeek Harness 的可撤销按需个人 Agent 架构与插件体系详细设计（`dsh-personal-bundle`）
 
 > [!NOTE]
-> 本文是基于 `9e7a095` 撰写的背景架构设计。Stage-0b 已在未修改的 `deepseek-harness@a27af8b2`（`0.4.0-rc.1`）上完成，7 项 Vitest 测试全部通过。
+> 本文是基于 `9e7a095` 撰写的背景架构设计。Stage-0b 已在未修改的 `deepseek-harness@a27af8b2`（`0.4.0-rc.1`）上完成，10 项 Vitest 测试全部通过（7 项核心集成 + 3 项加固）。
 > 最新实测结论见[中文提案](./01-pitch-zh.md)、[英文提案](./01-pitch-en.md)和[外置插件集成测试](../../integration/dsh-stage0b/README.md)。
 > 两版有出入时以 `a27af8b2` 为准。该版本已提供 `WorkspaceRegistry.deleteSession()`，并移除了 `createFromData(..., { mode: 'restore' })`。
 

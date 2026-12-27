@@ -1,7 +1,7 @@
 # [Discussion / Idea] Two Narrow `dsh-agent` Lifecycle Seams Observed While Building an Out-of-Tree Plugin (`0.4.0-rc.1`)
 
 > - **Live-Tested DSH Baseline:** [`deepseek-ai/deepseek-harness@a27af8b2`](https://github.com/deepseek-ai/deepseek-harness/commit/a27af8b2726eccfcbdbffc1c79b5100248bb81bc) (`0.4.0-rc.1`)
-> - **Live Out-of-Tree Integration Tests (7 passing on real `0.4.0-rc.1`):** https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/integration/dsh-stage0b
+> - **10 passing Vitest tests (7 core integration + 3 hardening)** https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/integration/dsh-stage0b
 > - Run `pnpm run build:native-system` in the pinned DSH checkout before testing. Windows skips the build. Linux and macOS require Node-API headers and `cc` (`musl-gcc` on musl) for POSIX `flock`.
 > - **Background & Full Optional RFC (EN / ZH):** [02-rfc-architecture-en.md](https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-en.md) · [02-rfc-architecture-zh.md](https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-zh.md) · [Stage-0a local simulation](https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike)
 
@@ -34,4 +34,4 @@ Our live test suite (`03-teardown-workspace-and-upstream-friction.spec.ts`) repr
 1. **Admission guard on `ctx.agents.resume()` (`dsh-agent`)**: Would you welcome a small, opt-in pre-activation admission hook in `@deepseek-ai/dsh-agent` so out-of-tree lifecycle/tombstone plugins can block `resume()` consistently (and how does this relate to multi-factory discussions in [`#7245`](https://github.com/deepseek-ai/deepseek-harness/discussions/7245))?
 2. **Awaited disposal boundary (`dsh-agent` vs. `dsh-workspace`)**: Now that `0.4.0-rc.1` ships `WorkspaceRegistry.deleteSession()` with awaited `workspace/session-stop`, is `dsh-workspace` intended to be the canonical awaited cleanup boundary, or is an opt-in awaited hook on direct `AgentHandle.dispose()` also desirable?
 
-Happy to keep everything else out-of-tree and open a single small, focused PR for whichever seam (if any) fits the roadmap. Reproducible 7-test live suite: https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/integration/dsh-stage0b.
+Happy to keep everything else out-of-tree and open a single small, focused PR for whichever seam (if any) fits the roadmap. Reproduce all 10 tests at https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/integration/dsh-stage0b.

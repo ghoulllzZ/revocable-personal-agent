@@ -13,9 +13,9 @@ import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
-import { RevocablePersonalPlugin } from '../src/revocable-personal-plugin.ts'
+import { RevocablePersonalPlugin, type RevocablePersonalPluginConfig } from '../src/revocable-personal-plugin.ts'
 
-async function mountRealDshHost(): Promise<Context> {
+async function mountRealDshHost(config: RevocablePersonalPluginConfig = {}): Promise<Context> {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(LlmRuntime)
@@ -27,7 +27,7 @@ async function mountRealDshHost(): Promise<Context> {
   await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(AgentLoop, {})
-  await ctx.plugin(RevocablePersonalPlugin)
+  await ctx.plugin(RevocablePersonalPlugin, config)
   return ctx
 }
 
@@ -181,4 +181,21 @@ describe('Stage-0b (real DeepSeek Harness 0.4.0-rc.1): CAS Revocation & Real too
     expect(sibling.text).toBe('ok:expense.parse')
     expect(invoked).toEqual(['expense.parse'])
   })
+})
+
+it('evicts successful operations in FIFO order without refreshing duplicates or caching conflicts', async () => {
+  const ctx = await mountRealDshHost({ maxAppliedOps: 2 })
+  const lifecycle = ctx.personalLifecycle
+  const { record } = await lifecycle.deriveInstance({ userId: 'alice', blueprintId: 'housing', allowedTools: [] })
+  const bump = (operationId: string, expectedGeneration: number) =>
+    lifecycle.bumpGeneration({ instanceId: record.instanceId, operationId, expectedGeneration })
+
+  expect(bump('a', 1)).toEqual({ status: 'bumped', generation: 2 })
+  expect(bump('b', 2)).toEqual({ status: 'bumped', generation: 3 })
+  expect(bump('c', 1).status).toBe('conflict')
+  expect(bump('a', 1)).toEqual({ status: 'duplicate', generation: 2 })
+  expect(bump('c', 3)).toEqual({ status: 'bumped', generation: 4 })
+  expect(bump('a', 1).status).toBe('conflict')
+  expect(bump('b', 2)).toEqual({ status: 'duplicate', generation: 3 })
+  expect(bump('c', 3)).toEqual({ status: 'duplicate', generation: 4 })
 })

@@ -6,7 +6,7 @@
  * Lives 100% outside `packages/core/*` and mutates zero upstream files.
  */
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { Agent, AgentHandle } from '@deepseek-ai/dsh-agent'
@@ -53,13 +53,56 @@ export interface DerivedPersonalInstance {
 export interface RevocablePersonalPluginConfig {
   /** Optional disk path for persisting session->instance mappings and DESTROYED tombstones across restarts. */
   readonly ledgerPath?: string
+  /** Number of successful operations remembered for idempotent replay, in insertion order. */
+  readonly maxAppliedOps?: number
   /** Optional async external resource cleaner invoked during `workspace/session-stop`. */
   readonly onExternalCleanup?: (sessionId: SessionId, instanceId: InstanceId) => Promise<void>
 }
 
+interface Tombstone {
+  readonly instanceId: InstanceId
+  readonly sealedAtMs: number
+}
+
 interface PersistedLedger {
   sessionToInstance: Record<string, InstanceId>
-  tombstones: Record<string, { readonly instanceId: InstanceId; readonly sealedAtMs: number }>
+  tombstones: Record<string, Tombstone>
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function loadLedger(ledgerPath: string | undefined) {
+  const sessionToInstance = new Map<SessionId, InstanceId>()
+  const tombstones = new Map<SessionId, Tombstone>()
+  if (ledgerPath === undefined) return { sessionToInstance, tombstones }
+
+  try {
+    const raw: unknown = JSON.parse(readFileSync(ledgerPath, 'utf8'))
+    if (!isRecord(raw) || !isRecord(raw.sessionToInstance) || !isRecord(raw.tombstones)) {
+      throw new Error('expected sessionToInstance and tombstones objects')
+    }
+    for (const [sid, iid] of Object.entries(raw.sessionToInstance)) {
+      if (typeof iid !== 'string' || !iid) throw new Error(`invalid instance ID for session "${sid}"`)
+      sessionToInstance.set(brandString<SessionId>(sid), iid)
+    }
+    for (const [sid, entry] of Object.entries(raw.tombstones)) {
+      if (
+        !isRecord(entry) ||
+        typeof entry.instanceId !== 'string' || !entry.instanceId ||
+        typeof entry.sealedAtMs !== 'number' || !Number.isSafeInteger(entry.sealedAtMs) || entry.sealedAtMs < 0
+      ) {
+        throw new Error(`invalid tombstone for session "${sid}"`)
+      }
+      tombstones.set(brandString<SessionId>(sid), { instanceId: entry.instanceId, sealedAtMs: entry.sealedAtMs })
+    }
+  } catch (cause) {
+    if (isRecord(cause) && cause.code === 'ENOENT') return { sessionToInstance, tombstones }
+    const reason = cause instanceof Error ? cause.message : String(cause)
+    throw new Error(`Failed to load ledger "${ledgerPath}": ${reason}`, { cause })
+  }
+  return { sessionToInstance, tombstones }
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -76,17 +119,26 @@ export class RevocablePersonalPlugin extends Service {
     | ((sessionId: SessionId, instanceId: InstanceId) => Promise<void>)
     | undefined
   private readonly instances = new Map<InstanceId, PersonalInstanceRecord>()
-  private readonly sessionToInstance = new Map<SessionId, InstanceId>()
+  private readonly sessionToInstance: Map<SessionId, InstanceId>
   private readonly handles = new Map<InstanceId, AgentHandle>()
   private readonly appliedOps = new Map<string, number>()
+  private readonly maxAppliedOps: number
   private readonly generationAbortControllers = new Map<InstanceId, AbortController>()
-  private readonly tombstones = new Map<SessionId, { readonly instanceId: InstanceId; readonly sealedAtMs: number }>()
+  private readonly tombstones: Map<SessionId, Tombstone>
 
   constructor(ctx: Context, config: RevocablePersonalPluginConfig = {}) {
+    // Cordis registers the service in super(), so validate before publishing it.
+    const maxAppliedOps = config.maxAppliedOps ?? 10_000
+    if (!Number.isSafeInteger(maxAppliedOps) || maxAppliedOps < 1) {
+      throw new RangeError('maxAppliedOps must be a positive safe integer')
+    }
+    const ledger = loadLedger(config.ledgerPath)
     super(ctx, 'personalLifecycle')
+    this.maxAppliedOps = maxAppliedOps
     this.ledgerPath = config.ledgerPath
     this.onExternalCleanup = config.onExternalCleanup
-    this.loadLedger()
+    this.sessionToInstance = ledger.sessionToInstance
+    this.tombstones = ledger.tombstones
 
     // Integrate with DeepSeek Harness 0.4.0-rc.1 `WorkspaceRegistry` permanent-deletion events:
     // - `workspace/session-stop` is awaited (up to `deleteReleaseTimeoutMs`), so our plugin can
@@ -121,17 +173,6 @@ export class RevocablePersonalPlugin extends Service {
     })
   }
 
-  private loadLedger(): void {
-    if (this.ledgerPath === undefined || !existsSync(this.ledgerPath)) return
-    const raw = JSON.parse(readFileSync(this.ledgerPath, 'utf8')) as PersistedLedger
-    for (const [sid, iid] of Object.entries(raw.sessionToInstance)) {
-      this.sessionToInstance.set(brandString<SessionId>(sid), iid)
-    }
-    for (const [sid, entry] of Object.entries(raw.tombstones)) {
-      this.tombstones.set(brandString<SessionId>(sid), entry)
-    }
-  }
-
   private saveLedger(): void {
     if (this.ledgerPath === undefined) return
     const payload: PersistedLedger = {
@@ -139,7 +180,14 @@ export class RevocablePersonalPlugin extends Service {
       tombstones: Object.fromEntries(this.tombstones.entries()),
     }
     mkdirSync(dirname(this.ledgerPath), { recursive: true })
-    writeFileSync(this.ledgerPath, JSON.stringify(payload, null, 2), 'utf8')
+    const temporary = `${this.ledgerPath}.${randomUUID()}.tmp`
+    try {
+      writeFileSync(temporary, JSON.stringify(payload, null, 2), { flag: 'wx', mode: 0o600 })
+      renameSync(temporary, this.ledgerPath)
+    } catch (error) {
+      rmSync(temporary, { force: true })
+      throw error
+    }
   }
 
   isTombstoned(sessionId: SessionId): boolean {
@@ -299,6 +347,10 @@ export class RevocablePersonalPlugin extends Service {
 
     const committedGeneration = rec.generation + 1
     rec.generation = committedGeneration
+    if (this.appliedOps.size >= this.maxAppliedOps) {
+      const oldest = this.appliedOps.keys().next()
+      if (!oldest.done) this.appliedOps.delete(oldest.value)
+    }
     this.appliedOps.set(opKey, committedGeneration)
 
     const previousCtrl = this.generationAbortControllers.get(params.instanceId)

@@ -14,10 +14,11 @@
 
 ### 1. Stage-0b: Live Out-of-Tree Integration on Real DeepSeek Harness (`integration/dsh-stage0b/`)
 
-> **Live integration status:** **7 passing Vitest integration tests** executed directly against an unmodified checkout of [`deepseek-ai/deepseek-harness@a27af8b2`](https://github.com/deepseek-ai/deepseek-harness/commit/a27af8b2726eccfcbdbffc1c79b5100248bb81bc) (`0.4.0-rc.1`)—mounting real `@deepseek-ai/cordis`, `@deepseek-ai/dsh-agent`, `@deepseek-ai/dsh-agent-loop`, `@deepseek-ai/dsh-tools`, `@deepseek-ai/dsh-session-persistence-jsonl`, and `@deepseek-ai/dsh-workspace`:
+> **Live integration status:** **10 passing Vitest tests (7 core integration + 3 hardening)** executed directly against an unmodified checkout of [`deepseek-ai/deepseek-harness@a27af8b2`](https://github.com/deepseek-ai/deepseek-harness/commit/a27af8b2726eccfcbdbffc1c79b5100248bb81bc) (`0.4.0-rc.1`)—mounting real `@deepseek-ai/cordis`, `@deepseek-ai/dsh-agent`, `@deepseek-ai/dsh-agent-loop`, `@deepseek-ai/dsh-tools`, `@deepseek-ai/dsh-session-persistence-jsonl`, and `@deepseek-ai/dsh-workspace`:
 
 - **Works out-of-tree today (5 passing tests):** Pre-publication `AgentSetup` dual-instance isolation (`tools.restrict`), instance-local scoped tool privacy, fine-grained CAS `revokeTool` & `emergencyFreeze` on real `tools/pre-execute` + `tools/execute` (including mid-flight anti-TOCTOU cancellation), and awaited async cleanup + cross-restart tombstone sealing via `0.4.0-rc.1`'s `WorkspaceRegistry.deleteSession()` (`workspace/session-stop` / `workspace/session-deleted`).
 - **Empirically reproduced upstream core frictions (2 passing repro tests):** ① unmodified `ctx.agents.resume()` revives a tombstoned session when storage retains the JSONL log; ② direct `AgentHandle.dispose()` resolves before async `agent/disposed` cleanup settles.
+- **Plugin hardening (3 passing tests)** covers atomic ledger replacement, rejection of malformed ledgers and FIFO eviction of operation IDs.
 
 Follow the [Stage-0b quickstart](./integration/dsh-stage0b/README.md#quickstart) for the filtered install. Run `pnpm run build:native-system` in the pinned DSH checkout before testing. Windows skips the build. Linux and macOS require Node-API headers and `cc` (`musl-gcc` on musl) for POSIX `flock`.
 

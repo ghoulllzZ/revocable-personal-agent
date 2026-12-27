@@ -1,7 +1,7 @@
 # [讨论提案] 基于 `0.4.0-rc.1` 真实外置插件集成实测的 2 个 `dsh-agent` 通用生命周期接缝
 
 > - **实机集成基线**：[`deepseek-ai/deepseek-harness@a27af8b2`](https://github.com/deepseek-ai/deepseek-harness/commit/a27af8b2726eccfcbdbffc1c79b5100248bb81bc)（`0.4.0-rc.1`）
-> - **真实 `0.4.0-rc.1` 外置插件集成测试（7 项全过）**：https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/integration/dsh-stage0b
+> - **10 项 Vitest 测试全部通过（7 项核心集成 + 3 项加固）**：https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/integration/dsh-stage0b
 > - 测试前在固定版本的 DSH 根目录运行 `pnpm run build:native-system`。Windows 会跳过编译。Linux 和 macOS 需要 Node-API 头文件和 `cc`（musl 使用 `musl-gcc`）来构建 POSIX `flock` 插件。
 > - **英文投递版（可直接发 Discussions）**：https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/01-pitch-en.md
 > - **背景与可选完整 RFC（中 / 英）**：[02-rfc-architecture-zh.md](https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-zh.md) · [02-rfc-architecture-en.md](https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-en.md) · [Stage-0a 本地契约模拟](https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike)
@@ -35,4 +35,4 @@
 1. **`ctx.agents.resume()` 激活前准入守卫（`dsh-agent`）**：是否愿意在 `@deepseek-ai/dsh-agent` 中开放一个极小的可选准入守卫钩子，让外置生命周期/墓碑插件能统一拦截 `resume()`（以及与 [`#7245`](https://github.com/deepseek-ai/deepseek-harness/discussions/7245) 多工厂演进如何衔接）？
 2. **可等待清理边界（`dsh-agent` vs. `dsh-workspace`）**：随着 `0.4.0-rc.1` 已引入带 `workspace/session-stop` 等待的 `WorkspaceRegistry.deleteSession()`，官方是否计划将其作为唯一标准的可等待销毁入口，还是仍欢迎在直接 `AgentHandle.dispose()` 上补充可选异步钩子？
 
-其余所有能力均保持外置插件；若官方认可其中任一接缝，乐意按最小范围单独提交小 PR。可复现的 7 项实机集成测试见：https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/integration/dsh-stage0b。
+其余所有能力均保持外置插件；若官方认可其中任一接缝，乐意按最小范围单独提交小 PR。全部 10 项测试见 https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/integration/dsh-stage0b。

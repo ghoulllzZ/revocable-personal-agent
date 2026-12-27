@@ -2,7 +2,7 @@
 
 This directory runs an **out-of-tree Cordis plugin** (`RevocablePersonalPlugin`) directly against an unmodified pinned checkout of [`deepseek-ai/deepseek-harness`](https://github.com/deepseek-ai/deepseek-harness) (`0.4.0-rc.1`, commit `a27af8b2`)—without vendoring or modifying any file inside `deepseek-harness`.
 
-Unlike [`../../spike/`](../../spike/README.md) (Stage-0a, zero-dependency local contract-level simulation), every test here mounts real upstream services:
+Unlike [`../../spike/`](../../spike/README.md) (Stage-0a, zero-dependency local contract-level simulation), this suite uses upstream services including
 - `@deepseek-ai/cordis` (`Context`, `Service`)
 - `@deepseek-ai/dsh-agent` (`AgentRegistry`)
 - `@deepseek-ai/dsh-agent-loop` (`AgentLoop`)
@@ -10,13 +10,17 @@ Unlike [`../../spike/`](../../spike/README.md) (Stage-0a, zero-dependency local 
 - `@deepseek-ai/dsh-workspace` (`WorkspaceRegistry`)
 - `@deepseek-ai/dsh-session-persistence-jsonl`, `@deepseek-ai/dsh-session-store`, `@deepseek-ai/dsh-session-data-persisted`, `@deepseek-ai/dsh-session-projection`, `@deepseek-ai/dsh-system-prompt`, `@deepseek-ai/dsh-llm`
 
-## Live Test Matrix (7 Passing Tests on Unmodified `a27af8b2`)
+## Live Test Matrix on Unmodified `a27af8b2`
+
+**10 passing Vitest tests (7 core integration + 3 hardening)**
 
 | Suite | Type | What Is Verified Live on `deepseek-harness@a27af8b2` |
 |---|---|---|
 | [`tests/01-dual-instance-isolation.spec.ts`](./tests/01-dual-instance-isolation.spec.ts) | ✅ Works out-of-tree (2 tests) | Pre-publication `AgentSetup` binds allowlists *before* `agent/created` fires; Housing A and Reimbursement B stay bidirectionally isolated; instance-local tools on `agent.ctx.tools` remain invisible to siblings/globals; disposing A leaves B operational. |
-| [`tests/02-cas-revocation-pep.spec.ts`](./tests/02-cas-revocation-pep.spec.ts) | ✅ Works out-of-tree (2 tests) | Fine-grained CAS `revokeTool()` blocks the revoked tool via real `tools/pre-execute` while leaving sibling tools/instances intact; `emergencyFreeze()` cancels a tool call racing between async `tools/pre-execute` and `tools/execute` dispatch (anti-TOCTOU, zero tool body invocations). |
-| [`tests/03-teardown-workspace-and-upstream-friction.spec.ts`](./tests/03-teardown-workspace-and-upstream-friction.spec.ts) | ✅ Out-of-tree + 2 live friction repros (3 tests) | ① Real `0.4.0-rc.1` `WorkspaceRegistry.deleteSession()` awaits our plugin's async `workspace/session-stop` external cleanup, seals a disk-persisted cross-restart tombstone via `workspace/session-deleted`, and keeps sibling B alive. ② **[Friction #1]** Unmodified `ctx.agents.resume()` still revives a tombstoned session when storage retains the JSONL log (no core admission guard). ③ **[Friction #2]** Direct `AgentHandle.dispose()` resolves *before* async `agent/disposed` listeners settle (fire-and-forget emit). |
+| [`tests/02-cas-revocation-pep.spec.ts`](./tests/02-cas-revocation-pep.spec.ts) | ✅ 2 core + 1 hardening | Fine-grained CAS `revokeTool()` blocks the revoked tool via real `tools/pre-execute` while leaving sibling tools/instances intact; `emergencyFreeze()` cancels a tool call racing between async `tools/pre-execute` and `tools/execute` dispatch (anti-TOCTOU, zero tool body invocations). The operation cache evicts the oldest success first. |
+| [`tests/03-teardown-workspace-and-upstream-friction.spec.ts`](./tests/03-teardown-workspace-and-upstream-friction.spec.ts) | ✅ 3 core + 2 hardening | ① Real `0.4.0-rc.1` `WorkspaceRegistry.deleteSession()` awaits our plugin's async `workspace/session-stop` external cleanup, seals a disk-persisted cross-restart tombstone via `workspace/session-deleted`, and keeps sibling B alive. ② **[Friction #1]** Unmodified `ctx.agents.resume()` still revives a tombstoned session when storage retains the JSONL log (no core admission guard). ③ **[Friction #2]** Direct `AgentHandle.dispose()` resolves *before* async `agent/disposed` listeners settle (fire-and-forget emit). Ledger tests verify atomic replacement, cleanup on failure and rejection of corrupt data. |
+
+The plugin remembers the last `maxAppliedOps` successful operations across instances (default `10_000`). Replays do not refresh their position. After eviction, a replay goes through the normal generation check again.
 
 ## Quickstart
 

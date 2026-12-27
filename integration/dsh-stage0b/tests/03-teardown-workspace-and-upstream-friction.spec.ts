@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -243,5 +243,47 @@ describe('Stage-0b (real DeepSeek Harness 0.4.0-rc.1): Workspace Teardown & Upst
     expect(cleanupPromise).toBeDefined()
     await cleanupPromise
     expect(asyncCleanupSettled).toBe(true)
+  })
+})
+
+describe('Stage-0b ledger persistence', () => {
+  it('replaces the ledger atomically and removes staging files even when rename fails', async () => {
+    const root = await makeTempDir('dsh-ledger-')
+    const ledgerPath = join(root, 'ledger.json')
+    const previous = join(root, 'previous.json')
+    const ctx = new Context()
+    activeContexts.push(ctx)
+    const plugin = new RevocablePersonalPlugin(ctx, { ledgerPath })
+    plugin.sealTombstone(brandString<SessionId>('first'), 'one')
+    const original = await readFile(ledgerPath, 'utf8')
+    // A hard link still points at the old file after replacement, but sees any in-place writes.
+    await link(ledgerPath, previous)
+    plugin.sealTombstone(brandString<SessionId>('second'), 'two')
+    expect(await readFile(previous, 'utf8')).toBe(original)
+    expect(JSON.parse(await readFile(ledgerPath, 'utf8')).sessionToInstance).toEqual({ first: 'one', second: 'two' })
+
+    await rm(ledgerPath)
+    await mkdir(ledgerPath)
+    expect(() => plugin.sealTombstone(brandString<SessionId>('third'), 'three')).toThrow()
+    expect((await readdir(root)).sort()).toEqual(['ledger.json', 'previous.json'])
+  })
+
+  it('rejects malformed JSON and invalid ledger structures with the path before registering the service', async () => {
+    const ledgerPath = join(await makeTempDir('dsh-corrupt-'), 'ledger.json')
+    for (const contents of [
+      '{', 'null', '{}',
+      '{"sessionToInstance":[],"tombstones":{}}',
+      '{"sessionToInstance":{"s":42},"tombstones":{}}',
+      '{"sessionToInstance":{},"tombstones":[]}',
+      '{"sessionToInstance":{"s":"i"},"tombstones":{"s":null}}',
+      '{"sessionToInstance":{"s":"i"},"tombstones":{"s":{"instanceId":"i","sealedAtMs":"bad"}}}',
+    ]) {
+      await writeFile(ledgerPath, contents)
+      const ctx = new Context()
+      activeContexts.push(ctx)
+      expect(() => new RevocablePersonalPlugin(ctx, { ledgerPath })).toThrow(`Failed to load ledger "${ledgerPath}"`)
+      expect(ctx.personalLifecycle).toBeUndefined()
+      expect(await readFile(ledgerPath, 'utf8')).toBe(contents)
+    }
   })
 })
