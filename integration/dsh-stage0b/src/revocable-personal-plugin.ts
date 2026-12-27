@@ -6,11 +6,14 @@
  * Lives 100% outside `packages/core/*` and mutates zero upstream files.
  */
 import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { Agent, AgentHandle } from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { PreToolDecision } from '@deepseek-ai/dsh-tools'
+import type {} from '@deepseek-ai/dsh-workspace'
 
 export type InstanceId = string
 
@@ -38,12 +41,25 @@ export interface DerivePersonalInstanceOptions {
   readonly blueprintId: string
   readonly allowedTools: readonly string[]
   readonly sessionId?: string
+  readonly cwd?: string
   readonly model?: { readonly provider: string; readonly model: string }
 }
 
 export interface DerivedPersonalInstance {
   readonly record: PersonalInstanceRecord
   readonly handle: AgentHandle
+}
+
+export interface RevocablePersonalPluginConfig {
+  /** Optional disk path for persisting session->instance mappings and DESTROYED tombstones across restarts. */
+  readonly ledgerPath?: string
+  /** Optional async external resource cleaner invoked during `workspace/session-stop`. */
+  readonly onExternalCleanup?: (sessionId: SessionId, instanceId: InstanceId) => Promise<void>
+}
+
+interface PersistedLedger {
+  sessionToInstance: Record<string, InstanceId>
+  tombstones: Record<string, { readonly instanceId: InstanceId; readonly sealedAtMs: number }>
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -55,14 +71,91 @@ declare module '@deepseek-ai/cordis' {
 export class RevocablePersonalPlugin extends Service {
   static inject = ['agents', 'tools']
 
+  private readonly ledgerPath: string | undefined
+  private readonly onExternalCleanup:
+    | ((sessionId: SessionId, instanceId: InstanceId) => Promise<void>)
+    | undefined
   private readonly instances = new Map<InstanceId, PersonalInstanceRecord>()
   private readonly sessionToInstance = new Map<SessionId, InstanceId>()
   private readonly handles = new Map<InstanceId, AgentHandle>()
   private readonly appliedOps = new Map<string, number>()
   private readonly generationAbortControllers = new Map<InstanceId, AbortController>()
+  private readonly tombstones = new Map<SessionId, { readonly instanceId: InstanceId; readonly sealedAtMs: number }>()
 
-  constructor(ctx: Context) {
+  constructor(ctx: Context, config: RevocablePersonalPluginConfig = {}) {
     super(ctx, 'personalLifecycle')
+    this.ledgerPath = config.ledgerPath
+    this.onExternalCleanup = config.onExternalCleanup
+    this.loadLedger()
+
+    // Integrate with DeepSeek Harness 0.4.0-rc.1 `WorkspaceRegistry` permanent-deletion events:
+    // - `workspace/session-stop` is awaited (up to `deleteReleaseTimeoutMs`), so our plugin can
+    //   revoke leases, dispose the live agent handle, and finish async external cleanup cleanly.
+    // - `workspace/session-deleted` seals the immutable DESTROYED tombstone to disk.
+    ctx.on('workspace/session-stop', async ({ sessionIds }) => {
+      for (const sessionId of sessionIds) {
+        const instanceId = this.sessionToInstance.get(sessionId)
+        if (instanceId === undefined) continue
+        const rec = this.instances.get(instanceId)
+        if (rec !== undefined && rec.state !== 'DESTROYED') {
+          this.bumpGeneration({
+            instanceId,
+            expectedGeneration: rec.generation,
+            operationId: `workspace-stop:${sessionId}`,
+          })
+        }
+        await this.disposeInstance(instanceId)
+        if (this.onExternalCleanup !== undefined) {
+          await this.onExternalCleanup(sessionId, instanceId)
+        }
+      }
+    })
+
+    ctx.on('workspace/session-deleted', ({ sessionIds }) => {
+      for (const sessionId of sessionIds) {
+        const instanceId = this.sessionToInstance.get(sessionId)
+        if (instanceId !== undefined) {
+          this.sealTombstone(sessionId, instanceId)
+        }
+      }
+    })
+  }
+
+  private loadLedger(): void {
+    if (this.ledgerPath === undefined || !existsSync(this.ledgerPath)) return
+    const raw = JSON.parse(readFileSync(this.ledgerPath, 'utf8')) as PersistedLedger
+    for (const [sid, iid] of Object.entries(raw.sessionToInstance)) {
+      this.sessionToInstance.set(brandString<SessionId>(sid), iid)
+    }
+    for (const [sid, entry] of Object.entries(raw.tombstones)) {
+      this.tombstones.set(brandString<SessionId>(sid), entry)
+    }
+  }
+
+  private saveLedger(): void {
+    if (this.ledgerPath === undefined) return
+    const payload: PersistedLedger = {
+      sessionToInstance: Object.fromEntries(this.sessionToInstance.entries()),
+      tombstones: Object.fromEntries(this.tombstones.entries()),
+    }
+    mkdirSync(dirname(this.ledgerPath), { recursive: true })
+    writeFileSync(this.ledgerPath, JSON.stringify(payload, null, 2), 'utf8')
+  }
+
+  isTombstoned(sessionId: SessionId): boolean {
+    return this.tombstones.has(sessionId)
+  }
+
+  sealTombstone(sessionId: SessionId, instanceId: InstanceId): void {
+    const rec = this.instances.get(instanceId)
+    if (rec !== undefined) {
+      rec.state = 'DESTROYED'
+    }
+    this.sessionToInstance.set(sessionId, instanceId)
+    if (!this.tombstones.has(sessionId)) {
+      this.tombstones.set(sessionId, { instanceId, sealedAtMs: Date.now() })
+    }
+    this.saveLedger()
   }
 
   getInstance(instanceId: InstanceId): PersonalInstanceRecord | undefined {
@@ -93,6 +186,10 @@ export class RevocablePersonalPlugin extends Service {
     const instanceId = `inst-${options.blueprintId}-${randomUUID().slice(0, 8)}`
     const sessionId = brandString<SessionId>(options.sessionId ?? `sess-${instanceId}`)
 
+    if (this.isTombstoned(sessionId)) {
+      throw new Error(`anti-resurrection tombstone guard: session "${sessionId}" is DESTROYED`)
+    }
+
     const record: PersonalInstanceRecord = {
       instanceId,
       sessionId,
@@ -106,6 +203,7 @@ export class RevocablePersonalPlugin extends Service {
 
     const handle = await this.ctx.agents.create({
       sessionId,
+      ...options.cwd === undefined ? {} : { cwd: options.cwd },
       ...options.model === undefined ? {} : { agentOptions: options.model },
       setup: (agentCtx, _agent: Agent) => {
         // 1. Bind per-instance allowlist on the real scoped agent context BEFORE publication.
@@ -151,6 +249,7 @@ export class RevocablePersonalPlugin extends Service {
             this.instances.set(instanceId, record)
             this.sessionToInstance.set(sessionId, instanceId)
             this.generationAbortControllers.set(instanceId, new AbortController())
+            this.saveLedger()
           },
         }
       },
@@ -158,6 +257,18 @@ export class RevocablePersonalPlugin extends Service {
 
     this.handles.set(instanceId, handle)
     return { record, handle }
+  }
+
+  /**
+   * Wrapper-enforced resume: rejects tombstoned sessions when callers go through
+   * `ctx.personalLifecycle.resumeInstance()`, whereas direct `ctx.agents.resume()`
+   * still bypasses this check until DSH provides a pre-activation admission hook.
+   */
+  async resumeInstance(sessionId: SessionId): Promise<AgentHandle> {
+    if (this.isTombstoned(sessionId)) {
+      throw new Error(`anti-resurrection tombstone guard: session "${sessionId}" is DESTROYED`)
+    }
+    return this.ctx.agents.resume({ resumeSessionId: sessionId })
   }
 
   /**
