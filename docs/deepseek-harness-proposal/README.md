@@ -1,7 +1,8 @@
 # Revocable On-Demand Personal Agents on DeepSeek Harness (`dsh-personal-bundle`)
 
 > - **Bilingual Architecture Proposal, Technical RFC Pack & Live Out-of-Tree Plugin Evidence**
-> - **Stage-0b live integration** tested against unmodified [`deepseek-ai/deepseek-harness@a27af8b2`](https://github.com/deepseek-ai/deepseek-harness/commit/a27af8b2) (`0.4.0-rc.1`, 7 passing Vitest integration tests in [`integration/dsh-stage0b/`](../../integration/dsh-stage0b/README.md)).
+> - **Stage-0b live integration** tested against unmodified [`deepseek-ai/deepseek-harness@a27af8b2`](https://github.com/deepseek-ai/deepseek-harness/commit/a27af8b2726eccfcbdbffc1c79b5100248bb81bc) (`0.4.0-rc.1`, 7 passing Vitest integration tests in [`integration/dsh-stage0b/`](../../integration/dsh-stage0b/README.md)).
+> - Run `pnpm run build:native-system` in the pinned DSH checkout before testing. Windows skips the build. Linux and macOS require Node-API headers and `cc` (`musl-gcc` on musl) for POSIX `flock`.
 > - **Stage-0a local simulation** (`spike/`, 12 passing zero-dependency tests) & full background RFC (`02-rfc-architecture-*.md`) originally modeled against [`9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b).
 
 ---

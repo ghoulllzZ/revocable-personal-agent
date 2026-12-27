@@ -20,27 +20,69 @@ Unlike [`../../spike/`](../../spike/README.md) (Stage-0a, zero-dependency local 
 
 ## Quickstart
 
-1. Prepare a pinned checkout of `deepseek-harness` (pure-TS core packages only—no native addons or Electron build required):
+Use Node.js 24 (upstream specifies `^24.22.3` for this major) and pnpm 11.28.5, as pinned in DSH's `packageManager`. Start in this repository and use a fresh checkout outside it. The filtered install keeps optional platform packages available while skipping lifecycle scripts. The root supplies Vitest and `tsx`.
 
 ```bash
-git clone --depth 1 --branch master https://github.com/deepseek-ai/deepseek-harness.git /tmp/dsh-stage0b
-cd /tmp/dsh-stage0b
-pnpm install --ignore-scripts --config.engine-strict=false \
-  --filter @deepseek-ai/dsh-root \
-  --filter @deepseek-ai/dsh-agent... \
-  --filter @deepseek-ai/dsh-tools... \
-  --filter @deepseek-ai/dsh-workspace... \
-  --filter @deepseek-ai/dsh-agent-loop... \
-  --filter @deepseek-ai/dsh-agent-loop-testkit... \
-  --filter @deepseek-ai/dsh-tool-testkit...
+(
+  set -e
+  export DSH_CHECKOUT="$(mktemp -d)/deepseek-harness"
+  git init "$DSH_CHECKOUT"
+  cd "$DSH_CHECKOUT"
+  git remote add origin https://github.com/deepseek-ai/deepseek-harness.git
+  git fetch --depth 1 origin a27af8b2726eccfcbdbffc1c79b5100248bb81bc
+  git checkout FETCH_HEAD
+  pnpm install --ignore-scripts --config.engine-strict=false \
+    --filter @deepseek-ai/dsh-root \
+    --filter @deepseek-ai/dsh-agent... \
+    --filter @deepseek-ai/dsh-tools... \
+    --filter @deepseek-ai/dsh-workspace... \
+    --filter @deepseek-ai/dsh-agent-loop... \
+    --filter @deepseek-ai/dsh-agent-loop-testkit... \
+    --filter @deepseek-ai/dsh-tool-testkit... \
+    --filter @deepseek-ai/dsh-session-persistence-jsonl... \
+    --filter @deepseek-ai/node-addon-system...
+  pnpm run build:native-system
+  cd -
+  node integration/dsh-stage0b/run-against-dsh.mjs
+)
 ```
 
-2. Run the Stage-0b live integration suite from this repository:
+On Windows, run the following PowerShell commands from this repository with a fresh destination.
 
-```bash
-# POSIX (macOS / Linux)
-DSH_CHECKOUT=/tmp/dsh-stage0b node integration/dsh-stage0b/run-against-dsh.mjs
-
-# Windows PowerShell
-$env:DSH_CHECKOUT="$env:TEMP\dsh-stage0b-probe"; node integration/dsh-stage0b/run-against-dsh.mjs
+```powershell
+$env:DSH_CHECKOUT = Join-Path $env:TEMP "dsh-stage0b-probe"
+git init "$env:DSH_CHECKOUT"
+Push-Location "$env:DSH_CHECKOUT"
+try {
+  git remote add origin https://github.com/deepseek-ai/deepseek-harness.git
+  git fetch --depth 1 origin a27af8b2726eccfcbdbffc1c79b5100248bb81bc
+  git checkout FETCH_HEAD
+  pnpm install --ignore-scripts --config.engine-strict=false `
+    --filter @deepseek-ai/dsh-root `
+    --filter @deepseek-ai/dsh-agent... `
+    --filter @deepseek-ai/dsh-tools... `
+    --filter @deepseek-ai/dsh-workspace... `
+    --filter @deepseek-ai/dsh-agent-loop... `
+    --filter @deepseek-ai/dsh-agent-loop-testkit... `
+    --filter @deepseek-ai/dsh-tool-testkit... `
+    --filter @deepseek-ai/dsh-session-persistence-jsonl... `
+    --filter @deepseek-ai/node-addon-system...
+  pnpm run build:native-system
+} finally {
+  Pop-Location
+}
+node integration/dsh-stage0b/run-against-dsh.mjs
 ```
+
+## Platform support
+
+Run `pnpm run build:native-system` in the DSH root before testing. It invokes `tsx native/system/scripts/build.ts --host-addon-only` and skips the Landlock executable. No Electron build is needed.
+
+| Host | Locking path and build prerequisites | Output under `native/system/packages/` |
+|---|---|---|
+| Windows | Windows semaphore, no POSIX `flock`. Verified locally that the command exits 0. | None (no-op) |
+| Linux (glibc, including Ubuntu) | `cc` and Node-API headers | `linux-<arch>/bin/glibc/system.node` |
+| Linux (musl) | `musl-gcc` and Node-API headers | `linux-<arch>/bin/musl/system.node` |
+| macOS | `cc` and Node-API headers | `darwin-<arch>/bin/system.node` |
+
+On Linux and macOS, the build looks for `../include/node/node_api.h` relative to the directory containing the Node executable. For POSIX `flock`, `JsonlSessionPersistence` loads `system.node` from `@deepseek-ai/node-addon-system-<platform>-<arch>` on first lock acquisition. Skipping the build on a fresh checkout makes Friction #1 (`ctx.agents.resume()`) fail to load the addon before it can reproduce the resume behavior.

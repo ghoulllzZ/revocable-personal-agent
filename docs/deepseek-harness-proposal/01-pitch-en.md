@@ -1,7 +1,8 @@
 # [Discussion / Idea] Two Narrow `dsh-agent` Lifecycle Seams Observed While Building an Out-of-Tree Plugin (`0.4.0-rc.1`)
 
-> - **Live-Tested DSH Baseline:** [`deepseek-ai/deepseek-harness@a27af8b2`](https://github.com/deepseek-ai/deepseek-harness/commit/a27af8b2) (`0.4.0-rc.1`)
+> - **Live-Tested DSH Baseline:** [`deepseek-ai/deepseek-harness@a27af8b2`](https://github.com/deepseek-ai/deepseek-harness/commit/a27af8b2726eccfcbdbffc1c79b5100248bb81bc) (`0.4.0-rc.1`)
 > - **Live Out-of-Tree Integration Tests (7 passing on real `0.4.0-rc.1`):** https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/integration/dsh-stage0b
+> - Run `pnpm run build:native-system` in the pinned DSH checkout before testing. Windows skips the build. Linux and macOS require Node-API headers and `cc` (`musl-gcc` on musl) for POSIX `flock`.
 > - **Background & Full Optional RFC (EN / ZH):** [02-rfc-architecture-en.md](https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-en.md) · [02-rfc-architecture-zh.md](https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-zh.md) · [Stage-0a local simulation](https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike)
 
 ---

@@ -1,7 +1,8 @@
 # [讨论提案] 基于 `0.4.0-rc.1` 真实外置插件集成实测的 2 个 `dsh-agent` 通用生命周期接缝
 
-> - **实机集成基线**：[`deepseek-ai/deepseek-harness@a27af8b2`](https://github.com/deepseek-ai/deepseek-harness/commit/a27af8b2)（`0.4.0-rc.1`）
+> - **实机集成基线**：[`deepseek-ai/deepseek-harness@a27af8b2`](https://github.com/deepseek-ai/deepseek-harness/commit/a27af8b2726eccfcbdbffc1c79b5100248bb81bc)（`0.4.0-rc.1`）
 > - **真实 `0.4.0-rc.1` 外置插件集成测试（7 项全过）**：https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/integration/dsh-stage0b
+> - 测试前在固定版本的 DSH 根目录运行 `pnpm run build:native-system`。Windows 会跳过编译。Linux 和 macOS 需要 Node-API 头文件和 `cc`（musl 使用 `musl-gcc`）来构建 POSIX `flock` 插件。
 > - **英文投递版（可直接发 Discussions）**：https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/01-pitch-en.md
 > - **背景与可选完整 RFC（中 / 英）**：[02-rfc-architecture-zh.md](https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-zh.md) · [02-rfc-architecture-en.md](https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-en.md) · [Stage-0a 本地契约模拟](https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike)
 
