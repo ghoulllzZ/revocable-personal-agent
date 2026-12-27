@@ -1,8 +1,8 @@
 # [RFC / 讨论提案] 面向可撤销多实例个人 Agent 的 DeepSeek Harness 通用生命周期缝隙探讨
 
 > - **预计阅读时间**：约 2 分钟
-> - **已核验上游基线**：[`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b)
-> - **可执行 Stage-0 TypeScript Spike（`node --test` + 严格 `tsc`）**：https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike
+> - **源码核对基线**：[`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b)
+> - **Stage-0a 本地契约模拟（`node --test` + 严格 `tsc`；Stage-0b 真实 DSH 集成进行中）**：https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike
 > - **配套详细技术 RFC（中文 / 英文）**：[02-rfc-architecture-zh.md](https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-zh.md) · [02-rfc-architecture-en.md](https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-en.md)
 > - **英文投递版（可直接复制发 Discussions）**：https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/01-pitch-en.md
 
@@ -14,7 +14,7 @@
 
 我们正在探索一套**完全位于内核之外的社区插件 Profile**（暂定名 `dsh-personal-bundle`，社区包命名空间 `dsh-community-personal-*`），用于支撑**可撤销按需个人 Agent**（用完即抛的并行隔离任务分身 × 长期留存的用户主权 Vault × 三桶卸载裁决）。
 
-在面向 `9e7a095` 真实契约构建的 [零依赖 Stage-0 TypeScript Spike](https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike) 中，我们识别出**两个对编码、子智能体与企业级场景同样有价值的通用核心局限**：
+在对接真实 DSH 代码库（Stage-0b，进行中）之前，我们先基于 `9e7a095` 源码接口构建了 [零依赖 Stage-0a 本地 TypeScript 契约级模拟](https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike)，并识别出**两个对编码、子智能体与企业级场景同样有价值的通用核心局限**：
 
 1. **`resume()` / `createFromData(data, { mode: 'restore' })` 缺少激活前准入/墓碑检查钩子**（并与 [Discussion `#7245`](https://github.com/deepseek-ai/deepseek-harness/discussions/7245) 讨论的单槽 `setFactory()` 相呼应）：延迟的回调、定时任务或前端重试可能误将已永久销毁的会话重新拉起。
 2. **`agent/disposed` 目前是 fire-and-forget 的 `emit`，而非可等待的销毁前 Finalizer 边界**（[`AgentRegistry.emitDisposed`](https://github.com/deepseek-ai/deepseek-harness/blob/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b/packages/core/agent/src/index.ts#L569-L581)）：持有外部沙箱、远端 MCP 会话、租约或 `dsh-schedule` 任务的插件无法在 `handle.dispose()` 返回前完成异步核验清理。
@@ -47,8 +47,8 @@
 
 ## 三、务实推进路径（先外部实证，再小步 PR）
 
-1. **已完成（[`spike/`](https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike)）**：零运行时依赖的本地 TypeScript 契约模拟 Spike（`node --test` + 严格 `tsc --noEmit`，12 项核心不变量测试通过），覆盖发布前 `AgentSetup` 双分身隔离、强制 `leaseGeneration` 与派发前防 TOCTOU 取消、单次敏感授权并发竞态、无干扰 Schema 目录防侧信道、抗分隔符碰撞跨用户幂等、暂停/失败态取消预览防误复活与 `DESTROYED` 不可逆、并发与同步重入单飞协调、跨重启外部资源回执核验回收、同步/异步防复活墓碑拦截与 `- insert:` `cordis.patch.yml` 校验。
-2. **下一步**：将 Spike 直接接入固定版本的 `deepseek-harness` 真实代码库，用实测摩擦驱动最终改动范围。
+1. **Stage-0a 已完成（[`spike/`](https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike)）**：零运行时依赖的本地 TypeScript 契约级模拟（`node --test` + 严格 `tsc --noEmit`，12 项核心不变量测试通过，尚未接入真实 DSH 运行时），在本地模型上覆盖发布前 `AgentSetup` 双分身隔离、强制 `leaseGeneration` 与派发前防 TOCTOU 取消、单次敏感授权并发竞态、无干扰 Schema 目录防侧信道、抗分隔符碰撞跨用户幂等、暂停/失败态取消预览防误复活与 `DESTROYED` 不可逆、并发与同步重入单飞协调、跨重启外部资源回执核验、同步/异步防复活墓碑拦截与 `- insert:` `cordis.patch.yml` 格式校验。
+2. **Stage-0b（进行中）**：基于固定版本的真实 `deepseek-harness` 代码库跑通 out-of-tree 插件原型，以真实集成证据驱动后续最小内核提案。
 3. **小步上游 PR（若获官方认可）**：按 Seam 1 / Seam 2 拆成极小独立 PR 逐个推进，绝不一次性甩出庞大插件包 PR。
 
 ---

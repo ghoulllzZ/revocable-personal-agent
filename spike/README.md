@@ -1,15 +1,15 @@
-# Stage-0a Executable TypeScript Spike (`revocable-personal-agent`)
+# Stage-0a Contract-Level TypeScript Simulation (`revocable-personal-agent`)
 
-This directory contains a **zero-runtime-dependency local contract simulator & executable TypeScript spike** pinned against the real runtime contracts of [`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b).
+This directory contains a **zero-runtime-dependency local contract-level simulation** modeled against the TypeScript interfaces of [`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b).
 
-> **Scope note:** Stage-0a validates the domain invariants locally against faithful TypeScript models of `9e7a095` (`AgentSetup`, `tools/pre-execute`, `PreToolDecision.kind`, turn-bound `ctx.approval.request()`). Live integration against a real `deepseek-harness` checkout is Stage-0b.
+> **Integration status:** Stage-0a exercises the domain invariants locally against TypeScript contract models of `9e7a095` (`AgentSetup`, `tools/pre-execute`, `PreToolDecision.kind`, turn-bound `ctx.approval.request()`); it does **not** run inside a real DeepSeek Harness runtime yet. **Stage-0b (live out-of-tree plugin integration against a real `deepseek-harness` checkout) is in progress.**
 
-Its goal is concrete validation before asking DSH maintainers for any upstream core changes:
+Its goal is local contract-level verification before wiring live DSH integration or requesting any upstream core changes:
 
-1. **Prove what already works out-of-tree on unmodified DSH (`9e7a095`)**:
+1. **Model what can run out-of-tree on unmodified DSH (`9e7a095`)**:
    - Pre-publication `AgentSetup` (`setup(agentCtx, agent)` + `AgentSetupCommit`) binds per-instance tool allowlists and `tools/pre-execute` PEP interceptors *before* `agent/created` fires.
    - Dual concurrent instances (*Housing* vs. *Reimbursement*) stay isolated without touching `packages/core/*`.
-2. **Prove the exact runtime invariants of the proposed upper plugins**:
+2. **Exercise the runtime invariants of the proposed upper plugins locally**:
    - Mandatory trusted `leaseGeneration` (omitting it fails closed), atomic CAS `generation` revocation (`expectedGeneration` + `operationId`), and anti-TOCTOU pre-dispatch cancellation when revocation races between PEP approval and tool body execution.
    - Strict separation between DSH's turn-bound `ctx.approval.request()` and out-of-band Dashboard/teardown consent receipts.
    - Non-interfering schema-backed Vault menu-only discovery (preventing existence & mixed-sensitivity side-channels for ungranted and category-authorized agents), synchronous atomic single-use grant race defense, closed pushdown predicate (`geo.distance_bucket`), per-user sliding-window anti-aggregation budget, and delimiter-safe cross-user-isolated idempotent `commitAtTeardown(userId, drainPlanId)` with payload-mismatch conflict detection.

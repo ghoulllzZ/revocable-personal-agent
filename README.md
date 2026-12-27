@@ -2,7 +2,7 @@
 
 [![Spike CI](https://github.com/ghoulllzZ/revocable-personal-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/ghoulllzZ/revocable-personal-agent/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Status: Draft RFC + Stage-0 Spike](https://img.shields.io/badge/Status-Draft_RFC_%2B_Stage--0_Spike-blue.svg)](#1-executable-stage-0-typescript-spike-spike)
+[![Status: Draft RFC + Stage-0a Simulation](https://img.shields.io/badge/Status-Draft_RFC_%2B_Stage--0a_Simulation-blue.svg)](#1-stage-0a-contract-level-simulation-spike)
 
 > **Disposable, mutually isolated personal agent instances × long-lived user-sovereign data × verifiable three-bucket teardown — explored as minimal generic core seams + out-of-tree community Cordis plugins (`dsh-personal-bundle`) targeting [`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b).**
 
@@ -12,9 +12,11 @@
 
 ## Quick Navigation / 快速导航
 
-### 1. Executable Stage-0 TypeScript Spike (`spike/`)
+### 1. Stage-0a Contract-Level Simulation (`spike/`)
 
-A zero-runtime-dependency TypeScript spike modeling verified `deepseek-ai/deepseek-harness@9e7a095` contracts (`AgentSetup`, `tools/pre-execute`, turn-bound `ctx.approval`, `- insert:` `cordis.patch.yml`) and validating dual-instance isolation, CAS `generation` revocation, concurrent single-use Vault pushdown, crash-recoverable `CLEANUP_PENDING` reconciliation, anti-resurrection tombstones, and optimistic-locked `TaskState` conflicts:
+> **Integration status:** Stage-0a (zero-dependency local contract-level simulation) is complete (`12` passing tests + strict `tsc --noEmit`). **Stage-0b (live out-of-tree plugin integration against a real DeepSeek Harness checkout) is in progress.**
+
+A zero-runtime-dependency TypeScript contract-level simulation modeled against `deepseek-ai/deepseek-harness@9e7a095` interfaces (`AgentSetup`, `tools/pre-execute`, turn-bound `ctx.approval`, `- insert:` `cordis.patch.yml`), locally exercising dual-instance isolation, CAS `generation` revocation, concurrent single-use Vault pushdown, crash-recoverable `CLEANUP_PENDING` reconciliation, anti-resurrection tombstones, and optimistic-locked `TaskState` conflicts:
 
 ```bash
 cd spike
@@ -29,8 +31,8 @@ See [`spike/README.md`](./spike/README.md) and [`spike/cordis.patch.example.yml`
 | Document | Description | English | 中文 |
 |---|---|---|---|
 | **Proposal Hub** | Overview, upstream `9e7a095` alignment, and submission guide | [README.md](./docs/deepseek-harness-proposal/README.md) | [README.md](./docs/deepseek-harness-proposal/README.md) |
-| **Concise Pitch (~2 min)** | Copy-paste-ready GitHub Discussion opener (with permanent absolute URLs): verified `9e7a095` runtime friction, Stage-0 spike evidence, dual-instance walkthrough, minimal generic core asks (starting with `#7245` + async `dispose()` hooks), and 3 focused maintainer questions | [01-pitch-en.md](./docs/deepseek-harness-proposal/01-pitch-en.md) | [01-pitch-zh.md](./docs/deepseek-harness-proposal/01-pitch-zh.md) |
-| **Detailed Technical RFC** | Full engineering specification verified against `deepseek-ai/deepseek-harness@9e7a095` (`AgentRegistry` / `AgentSetup`, `tools/pre-execute`, `ctx.approval`, `ctx.sessions`, `ctx.sessionProjections`, `@deepseek-ai/dsh-api-gateway`, `- insert:` `cordis.patch.yml`): minimal generic seams, 5 composable community plugin domains, crash-recoverable state machine, hardened Vault/ABAC/pushdown, and phased validation gates | [02-rfc-architecture-en.md](./docs/deepseek-harness-proposal/02-rfc-architecture-en.md) | [02-rfc-architecture-zh.md](./docs/deepseek-harness-proposal/02-rfc-architecture-zh.md) |
+| **Concise Pitch (~2 min)** | Draft GitHub Discussion opener (with permanent absolute URLs): source-checked `9e7a095` runtime friction, Stage-0a simulation link, dual-instance walkthrough, minimal generic core asks (starting with `#7245` + async `dispose()` hooks), and 3 focused maintainer questions | [01-pitch-en.md](./docs/deepseek-harness-proposal/01-pitch-en.md) | [01-pitch-zh.md](./docs/deepseek-harness-proposal/01-pitch-zh.md) |
+| **Detailed Technical RFC** | Full engineering specification modeled against `deepseek-ai/deepseek-harness@9e7a095` source (`AgentRegistry` / `AgentSetup`, `tools/pre-execute`, `ctx.approval`, `ctx.sessions`, `ctx.sessionProjections`, `@deepseek-ai/dsh-api-gateway`, `- insert:` `cordis.patch.yml`): minimal generic seams, 5 composable community plugin domains, crash-recoverable state machine, hardened Vault/ABAC/pushdown, and phased validation gates | [02-rfc-architecture-en.md](./docs/deepseek-harness-proposal/02-rfc-architecture-en.md) | [02-rfc-architecture-zh.md](./docs/deepseek-harness-proposal/02-rfc-architecture-zh.md) |
 
 ### 3. Foundational Research & Prior-Art Notes (`docs/`, Chinese)
 

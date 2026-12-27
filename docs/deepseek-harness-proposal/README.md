@@ -1,7 +1,7 @@
 # Revocable On-Demand Personal Agents on DeepSeek Harness (`dsh-personal-bundle`)
 
 > - **Bilingual Architecture Proposal & Technical RFC Pack**
-> - Verified against [`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b) and paired with an executable Stage-0 TypeScript spike ([`spike/`](../../spike/README.md)).
+> - Modeled against [`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b) source contracts and paired with a Stage-0a local contract-level TypeScript simulation ([`spike/`](../../spike/README.md)). **Stage-0b live integration against a real `deepseek-harness` checkout is in progress.**
 
 ---
 
@@ -9,9 +9,9 @@
 
 | Document | Audience & Purpose | English | 中文 |
 |---|---|---|---|
-| **0. Stage-0 Executable Spike** | Runnable zero-dependency TypeScript validation (`node --test` + strict `tsc --noEmit`) proving pre-publication `AgentSetup` isolation, CAS revocation, atomic single-use Vault pushdown, crash recovery, and DSH `- insert:` patch format. | [`spike/README.md`](../../spike/README.md) | [`spike/README.md`](../../spike/README.md) |
-| **1. Concise Pitch / Discussion Post** (~2 min read) | Copy-paste-ready GitHub Discussion opener (permanent absolute URLs already filled in): verified `9e7a095` runtime friction, Stage-0 spike link, dual-instance walkthrough, minimal generic core asks (leading with `#7245` + awaited `dispose()` hooks), and 3 low-friction maintainer questions. | [01-pitch-en.md](./01-pitch-en.md) | [01-pitch-zh.md](./01-pitch-zh.md) |
-| **2. Detailed Technical RFC & Plugin Spec** | Full engineering specification aligned with real `deepseek-ai/deepseek-harness@9e7a095` contracts (`AgentRegistry`, `AgentSetup`, `tools/pre-execute`, `ctx.approval`, `ctx.sessions`, `ctx.sessionProjections`, `@deepseek-ai/dsh-api-gateway`, `- insert:` `cordis.patch.yml`): domain-agnostic core seams, 5 composable community plugin domains (`dsh-community-personal-*`), hardened state machine, Vault/ABAC/pushdown, and phased validation gates. | [02-rfc-architecture-en.md](./02-rfc-architecture-en.md) | [02-rfc-architecture-zh.md](./02-rfc-architecture-zh.md) |
+| **0. Stage-0a Contract-Level Simulation** | Runnable zero-dependency local TypeScript contract simulation (`node --test` + strict `tsc --noEmit`) exercising pre-publication `AgentSetup` isolation, CAS revocation, atomic single-use Vault pushdown, crash recovery, and DSH `- insert:` patch format (Stage-0b live DSH checkout integration in progress). | [`spike/README.md`](../../spike/README.md) | [`spike/README.md`](../../spike/README.md) |
+| **1. Concise Pitch / Discussion Post** (~2 min read) | Draft GitHub Discussion opener (permanent absolute URLs already filled in): source-checked `9e7a095` runtime friction, Stage-0a simulation link, dual-instance walkthrough, minimal generic core asks (leading with `#7245` + awaited `dispose()` hooks), and 3 low-friction maintainer questions. | [01-pitch-en.md](./01-pitch-en.md) | [01-pitch-zh.md](./01-pitch-zh.md) |
+| **2. Detailed Technical RFC & Plugin Spec** | Full engineering specification modeled against `deepseek-ai/deepseek-harness@9e7a095` contracts (`AgentRegistry`, `AgentSetup`, `tools/pre-execute`, `ctx.approval`, `ctx.sessions`, `ctx.sessionProjections`, `@deepseek-ai/dsh-api-gateway`, `- insert:` `cordis.patch.yml`): domain-agnostic core seams, 5 composable community plugin domains (`dsh-community-personal-*`), hardened state machine, Vault/ABAC/pushdown, and phased validation gates. | [02-rfc-architecture-en.md](./02-rfc-architecture-en.md) | [02-rfc-architecture-zh.md](./02-rfc-architecture-zh.md) |
 
 ---
 
@@ -19,7 +19,7 @@
 
 - **Respects DSH's "No Privileged Core" Philosophy:** Keeps all personal-vault, three-bucket teardown, and L0–L3 contract concepts 100% out of `packages/core/*`. Proposes only narrow, domain-agnostic lifecycle/context seams (starting with `#7245`-aligned factory/tombstone hooks and awaited `dispose()` finalizers; deferring optional tool/session seams until an in-DSH prototype proves existing primitives insufficient).
 - **Neutral Community Namespace:** Official DSH packages stay under `@deepseek-ai/dsh-*`; all proposed unbuilt community plugins use `dsh-community-personal-*` (proposed profile `dsh-personal-bundle`) layered via `- insert:` patches in `cordis.patch.yml`.
-- **Evidence First:** Ships with an executable [`spike/`](../../spike/README.md) demonstrating the invariants locally before requesting any upstream core PRs.
+- **Evidence First:** Ships with a Stage-0a local contract-level simulation ([`spike/`](../../spike/README.md)) exercising the invariants locally while Stage-0b live integration against a real `deepseek-harness` checkout is built before requesting any upstream core PRs.
 
 ---
 

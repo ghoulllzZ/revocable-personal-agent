@@ -1,8 +1,8 @@
 # [RFC / Idea] Generic Lifecycle Hooks for Revocable, Multi-Instance Personal Agents on DeepSeek Harness
 
 > - **Reading time:** ~2 minutes
-> - **Verified DSH Baseline:** [`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b)
-> - **Executable Stage-0 Spike (`node --test` + strict `tsc`):** https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike
+> - **Source-Checked DSH Baseline:** [`deepseek-ai/deepseek-harness@9e7a095`](https://github.com/deepseek-ai/deepseek-harness/commit/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b)
+> - **Stage-0a Local Contract Simulation (`node --test` + strict `tsc`; Stage-0b live DSH checkout integration in progress):** https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike
 > - **Companion Detailed Technical RFC (EN):** https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-en.md
 > - **Chinese Pitch / RFC:** [01-pitch-zh.md](https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/01-pitch-zh.md) · [02-rfc-architecture-zh.md](https://github.com/ghoulllzZ/revocable-personal-agent/blob/main/docs/deepseek-harness-proposal/02-rfc-architecture-zh.md)
 
@@ -14,7 +14,7 @@
 
 We are exploring an **out-of-tree community plugin profile** (tentatively `dsh-personal-bundle`, using community packages `dsh-community-personal-*`) for **Revocable On-Demand Personal Agents**: disposable, mutually isolated task instances decoupled from a long-lived, user-sovereign personal Vault, with explicit three-bucket teardown adjudication.
 
-Before building a full in-DSH prototype, we validated the runtime invariants in a [zero-dependency Stage-0 TypeScript spike](https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike) against `9e7a095` contracts and ran into **two concrete core-runtime limitations** that also affect coding, subagent, and enterprise workflows:
+Before wiring a live in-DSH checkout (Stage-0b, currently in progress), we exercised the runtime invariants in a [zero-dependency Stage-0a TypeScript contract-level simulation](https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike) modeled against `9e7a095` interfaces and identified **two concrete core-runtime limitations** that also affect coding, subagent, and enterprise workflows:
 
 1. **No admission/tombstone guard before `resume()` / `createFromData(data, { mode: 'restore' })`** (alongside the single-shot `setFactory()` slot discussed in [Discussion `#7245`](https://github.com/deepseek-ai/deepseek-harness/discussions/7245)). A delayed webhook, schedule callback, or UI retry can inadvertently revive a permanently torn-down session.
 2. **`agent/disposed` is fire-and-forget emit rather than an awaited pre-dispose finalizer boundary** ([`AgentRegistry.emitDisposed`](https://github.com/deepseek-ai/deepseek-harness/blob/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b/packages/core/agent/src/index.ts#L569-L581)). Plugins owning external sandboxes, remote MCP sessions, leases, or `dsh-schedule` jobs cannot participate in awaited, verified cleanup before `handle.dispose()` resolves.
@@ -47,8 +47,8 @@ Imagine a user asking: *"Help me find a quiet, bright apartment under 5,000 CNY 
 
 ## 3. Concrete Next Steps (Out-of-Tree First)
 
-1. **Already built ([`spike/`](https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike))**: Zero-dependency local TypeScript contract simulator (`node --test` + strict `tsc --noEmit`, 12 tests passing) validating dual-instance isolation via `AgentSetup`, mandatory `leaseGeneration` & anti-TOCTOU cancellation, concurrent single-use pushdown race defense, non-interfering schema-backed catalog privacy, delimiter-safe cross-user idempotency, `PAUSED`/`FAILED` preview-cancel fidelity & irreversible `DESTROYED`, concurrent & re-entrant single-flight reconciliation, cross-restart persisted `CLEANUP_PENDING` & verified external resource reclaim, sync/async anti-resurrection tombstone blocking, and `- insert:` `cordis.patch.yml` format.
-2. **Next**: Wire the spike directly against a pinned `deepseek-harness` checkout using existing `9e7a095` APIs to measure exact integration friction.
+1. **Stage-0a complete ([`spike/`](https://github.com/ghoulllzZ/revocable-personal-agent/tree/main/spike))**: Zero-dependency local TypeScript contract-level simulation (`node --test` + strict `tsc --noEmit`, 12 tests passing) modeled against `9e7a095` interfaces—locally exercising dual-instance isolation via `AgentSetup`, mandatory `leaseGeneration` & anti-TOCTOU cancellation, concurrent single-use pushdown race defense, non-interfering schema-backed catalog privacy, delimiter-safe cross-user idempotency, `PAUSED`/`FAILED` preview-cancel fidelity & irreversible `DESTROYED`, concurrent & re-entrant single-flight reconciliation, cross-restart persisted `CLEANUP_PENDING` & external resource reclaim checks, sync/async anti-resurrection tombstone blocking, and `- insert:` `cordis.patch.yml` format.
+2. **Stage-0b (in progress)**: Wire an out-of-tree plugin prototype directly against a real pinned `deepseek-harness` checkout to gather live integration evidence before requesting any upstream core changes.
 3. **Upstream PRs (only if welcomed)**: Submit one small, standalone PR at a time starting with Seam 1 or Seam 2—never a monolithic bundle PR.
 
 ---
